@@ -31,6 +31,9 @@ class BackupCodecTest {
                 updatedAt = 1_700_000_150_000L
             )
         ),
+        promptVersions = listOf(
+            BackupPromptVersion(21, 11, "قبل التعديل", "نسخة قديمة من الموجه", 1_700_000_040_000L)
+        ),
         analyses = listOf(
             BackupAnalysis(
                 id = 3,

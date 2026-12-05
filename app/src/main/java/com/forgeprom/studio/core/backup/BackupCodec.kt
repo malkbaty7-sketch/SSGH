@@ -3,11 +3,12 @@ package com.forgeprom.studio.core.backup
 /** حدود صريحة تمنع ملفات ضخمة أو مشوّهة من إغراق الذاكرة أو قاعدة البيانات. */
 object BackupRules {
     const val FORMAT = "forgeprom.backup"
-    const val VERSION = 3
+    const val VERSION = 4
     const val PREVIOUS_VERSION = 1
     const val MAX_FILE_BYTES = 8 * 1024 * 1024
     const val MAX_PROJECTS = 2_000
     const val MAX_PROMPTS = 20_000
+    const val MAX_PROMPT_VERSIONS = 100_000
     const val MAX_CHILDREN = 20_000
     const val MAX_CONVERSATIONS = 20_000
     const val MAX_MESSAGES = 100_000
@@ -43,6 +44,14 @@ data class BackupPrompt(
     val isImageInspired: Boolean = false,
     val createdAt: Long = 0L,
     val updatedAt: Long = 0L
+)
+
+data class BackupPromptVersion(
+    val id: Long,
+    val promptId: Long,
+    val title: String,
+    val content: String,
+    val createdAt: Long = 0L
 )
 
 data class BackupAnalysis(
@@ -125,6 +134,7 @@ data class BackupDocument(
     val exportedAt: String,
     val projects: List<BackupProject> = emptyList(),
     val prompts: List<BackupPrompt> = emptyList(),
+    val promptVersions: List<BackupPromptVersion> = emptyList(),
     val analyses: List<BackupAnalysis> = emptyList(),
     val editorFiles: List<BackupEditorFile> = emptyList(),
     val imageAnalyses: List<BackupImageAnalysis> = emptyList(),
@@ -135,13 +145,17 @@ data class BackupDocument(
 ) {
 
     val isEmpty: Boolean
-        get() = projects.isEmpty() && prompts.isEmpty() && analyses.isEmpty() &&
+        get() = projects.isEmpty() && prompts.isEmpty() && promptVersions.isEmpty() && analyses.isEmpty() &&
             editorFiles.isEmpty() && imageAnalyses.isEmpty() && conversations.isEmpty() &&
             messages.isEmpty() && storyBooks.isEmpty() && storyBookParts.isEmpty()
 
     fun toJson(): String {
         val bookBytes = storyBookParts.sumOf { SimpleJson.utf8Length(it.content) }
         require(bookBytes <= BackupRules.MAX_FILE_BYTES) { "Story books are too large for one backup" }
+        require(promptVersions.size <= BackupRules.MAX_PROMPT_VERSIONS) { "Too many prompt versions" }
+        require(promptVersions.all { it.content.length <= BackupRules.MAX_TEXT_CHARS && it.title.length <= BackupRules.MAX_NAME_CHARS }) {
+            "Prompt version is too large"
+        }
         require(storyBooks.size <= BackupRules.MAX_BOOKS) { "Too many story books" }
         require(storyBookParts.size <= BackupRules.MAX_BOOK_PARTS) { "Too many story book parts" }
         require(storyBookParts.all { it.content.length <= BackupRules.MAX_BOOK_PART_CHARS }) {
@@ -154,6 +168,7 @@ data class BackupDocument(
             "exportedAt" to exportedAt,
             "projects" to projects.map { it.toMap() },
             "prompts" to prompts.map { it.toMap() },
+            "promptVersions" to promptVersions.map { it.toMap() },
             "analyses" to analyses.map { it.toMap() },
             "editorFiles" to editorFiles.map { it.toMap() },
             "imageAnalyses" to imageAnalyses.map { it.toMap() },
@@ -185,6 +200,7 @@ data class BackupDocument(
 
             val projectsRaw = root.listField("projects")
             val promptsRaw = root.listField("prompts")
+            val promptVersionsRaw = root.listField("promptVersions")
             val analysesRaw = root.listField("analyses")
             val editorFilesRaw = root.listField("editorFiles")
             val imageAnalysesRaw = root.listField("imageAnalyses")
@@ -194,6 +210,13 @@ data class BackupDocument(
             val storyBookPartsRaw = root.listField("storyBookParts")
             require(projectsRaw.size <= BackupRules.MAX_PROJECTS) { "Too many projects" }
             require(promptsRaw.size <= BackupRules.MAX_PROMPTS) { "Too many prompts" }
+            require(promptVersionsRaw.size <= BackupRules.MAX_PROMPT_VERSIONS) { "Too many prompt versions" }
+            val promptVersionIds = promptVersionsRaw.mapIndexed { i, item ->
+                item.objectField("promptVersions", i).longField("id", 0L)
+            }
+            require(promptVersionIds.all { it > 0L } && promptVersionIds.distinct().size == promptVersionIds.size) {
+                "Duplicate or invalid prompt version ids"
+            }
             require(analysesRaw.size <= BackupRules.MAX_CHILDREN) { "Too many analyses" }
             require(editorFilesRaw.size <= BackupRules.MAX_CHILDREN) { "Too many editor files" }
             require(imageAnalysesRaw.size <= BackupRules.MAX_CHILDREN) { "Too many image analyses" }
@@ -219,6 +242,7 @@ data class BackupDocument(
                 exportedAt = root["exportedAt"] as? String ?: "",
                 projects = projectsRaw.mapIndexed { i, item -> project(item.objectField("projects", i)) },
                 prompts = promptsRaw.mapIndexed { i, item -> prompt(item.objectField("prompts", i)) },
+                promptVersions = promptVersionsRaw.mapIndexed { i, item -> promptVersion(item.objectField("promptVersions", i)) },
                 analyses = analysesRaw.mapIndexed { i, item -> analysis(item.objectField("analyses", i)) },
                 editorFiles = editorFilesRaw.mapIndexed { i, item -> editorFile(item.objectField("editorFiles", i)) },
                 imageAnalyses = imageAnalysesRaw.mapIndexed { i, item ->
@@ -266,6 +290,14 @@ data class BackupDocument(
             isImageInspired = m.boolField("isImageInspired"),
             createdAt = m.longField("createdAt", 0L),
             updatedAt = m.longField("updatedAt", 0L)
+        )
+
+        private fun promptVersion(m: Map<String, Any?>): BackupPromptVersion = BackupPromptVersion(
+            id = m.longField("id", 0L),
+            promptId = m.longField("promptId", 0L),
+            title = m.textField("title", BackupRules.MAX_NAME_CHARS),
+            content = m.textField("content", BackupRules.MAX_TEXT_CHARS),
+            createdAt = m.longField("createdAt", 0L)
         )
 
         private fun analysis(m: Map<String, Any?>): BackupAnalysis = BackupAnalysis(
@@ -362,6 +394,10 @@ private fun BackupPrompt.toMap(): Map<String, Any?> = linkedMapOf(
     "id" to id, "projectId" to projectId, "title" to title, "content" to content,
     "language" to language, "qualityScore" to qualityScore, "goal" to goal, "tech" to tech,
     "isImageInspired" to isImageInspired, "createdAt" to createdAt, "updatedAt" to updatedAt
+)
+
+private fun BackupPromptVersion.toMap(): Map<String, Any?> = linkedMapOf(
+    "id" to id, "promptId" to promptId, "title" to title, "content" to content, "createdAt" to createdAt
 )
 
 private fun BackupAnalysis.toMap(): Map<String, Any?> = linkedMapOf(
