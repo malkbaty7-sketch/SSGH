@@ -6,6 +6,8 @@ import com.forgeprom.studio.domain.CinematicDocument
 import com.forgeprom.studio.domain.CinematicEpisode
 import com.forgeprom.studio.domain.CinematicLocation
 import com.forgeprom.studio.domain.CinematicOptions
+import com.forgeprom.studio.domain.CinematicEraCatalog
+import com.forgeprom.studio.domain.CinematicStyleCatalog
 import com.forgeprom.studio.domain.CinematicPromptComposer
 import com.forgeprom.studio.domain.CinematicScene
 import com.forgeprom.studio.domain.CinematicShot
