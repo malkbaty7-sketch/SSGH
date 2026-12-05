@@ -53,6 +53,22 @@ export function createGateway({
     if (req.method === 'GET' && req.url === '/metrics') {
       return account.admin ? send(res, 200, { ...metrics, active }) : send(res, 403, { error: 'Forbidden' });
     }
+    if (req.method === 'GET' && req.url === '/v1/account') {
+      return send(res, 200, {
+        id: account.id,
+        plan: account.plan,
+        requestsPerMinute: account.limit,
+        admin: account.admin,
+        services: {
+          generation: true,
+          usage: Boolean(usage),
+          jobs: Boolean(jobs),
+          storyIndex: Boolean(story),
+          billing: Boolean(billing),
+          webSearch: Boolean(webSearch)
+        }
+      });
+    }
     if (usage && req.method === 'GET' && req.url === '/v1/usage') {
       try { return send(res, 200, { days: await usage.recent(account.key) }); }
       catch { return send(res, 503, { error: 'Usage service unavailable' }); }
@@ -103,6 +119,21 @@ export function createGateway({
         if (error instanceof BillingError) return send(res, error.status, { error: error.message });
         return send(res, 503, { error: 'Billing unavailable; retry issuance with the same reference' });
       } finally { active--; }
+    }
+    if (jobs && req.method === 'GET' && req.url.startsWith('/v1/jobs')) {
+      let url;
+      try { url = new URL(req.url, 'http://gateway.invalid'); }
+      catch { return send(res, 400, { error: 'Invalid URL' }); }
+      if (url.pathname === '/v1/jobs') {
+        if ([...url.searchParams.keys()].some(key => key !== 'limit') || url.searchParams.getAll('limit').length > 1) {
+          return send(res, 400, { error: 'Expected optional limit only' });
+        }
+        const rawLimit = url.searchParams.get('limit');
+        const limit = rawLimit === null ? 20 : Number(rawLimit);
+        if (!Number.isInteger(limit) || limit < 1 || limit > 50) return send(res, 400, { error: 'Limit must be an integer from 1 to 50' });
+        try { return send(res, 200, { jobs: await jobs.recent(account.key, limit) }); }
+        catch { return send(res, 503, { error: 'Job service unavailable' }); }
+      }
     }
     const jobId = /^\/v1\/jobs\/([a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})$/.exec(req.url)?.[1];
     if (jobs && req.method === 'GET' && jobId) {
