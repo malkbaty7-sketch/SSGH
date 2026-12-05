@@ -42,7 +42,7 @@ class LocalizationResourcesTest {
     @Test
     fun catalogCoversEveryTranslatedResource() {
         // كل مورد له ترجمة إنجليزية يجب أن يكون قابلاً للوصول من الكتالوج
-        // (611 نصاً في الموارد؛ منها نص واحد منسّق يُقرأ عبر stringResource بمتغيّراته)
-        assertEquals(610, UiCatalog.ids.size)
+        // تشمل موارد الاستوديو السينمائي الجديدة المضافة إلى الكتالوج.
+        assertEquals(695, UiCatalog.ids.size)
     }
 }

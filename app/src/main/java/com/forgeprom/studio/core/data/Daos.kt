@@ -174,13 +174,16 @@ interface ActivityDao {
 
 @Dao
 interface EditorFileDao {
-    @Query("SELECT * FROM editor_files WHERE projectId = :projectId ORDER BY updatedAt DESC")
+    @Query("SELECT * FROM editor_files WHERE projectId = :projectId AND fileName NOT LIKE 'cinematic-%' ORDER BY updatedAt DESC")
     fun forProject(projectId: Long): Flow<List<EditorFileEntity>>
 
     @Query("SELECT * FROM editor_files WHERE id = :id")
     suspend fun byId(id: Long): EditorFileEntity?
 
-    @Query("SELECT * FROM editor_files WHERE projectId = :projectId ORDER BY updatedAt DESC LIMIT 3")
+    @Query("SELECT * FROM editor_files WHERE projectId = :projectId AND fileName = :fileName LIMIT 1")
+    suspend fun byProjectAndName(projectId: Long, fileName: String): EditorFileEntity?
+
+    @Query("SELECT * FROM editor_files WHERE projectId = :projectId AND fileName NOT LIKE 'cinematic-%' ORDER BY updatedAt DESC LIMIT 3")
     suspend fun allForProject(projectId: Long): List<EditorFileEntity>
 
     @Insert

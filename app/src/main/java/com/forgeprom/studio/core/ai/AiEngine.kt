@@ -29,6 +29,7 @@ data class GenerationRequest(
     val isImageInspired: Boolean = false,
     val cinematicEdit: Boolean = false,
     val cinematicScene: Boolean = false,
+    val cinematicProduction: Boolean = false,
     val storyAnalysis: Boolean = false,
     val storyRetrieval: Boolean = false,
     val sceneFormat: com.forgeprom.studio.domain.SceneFormat = com.forgeprom.studio.domain.SceneFormat.SCREENPLAY,
@@ -37,6 +38,7 @@ data class GenerationRequest(
     val promptId: Long = 0
 ) {
     val cinematicSystem: String? get() = when {
+        cinematicProduction -> com.forgeprom.studio.domain.CinematicProductionPipeline.SYSTEM
         storyRetrieval -> com.forgeprom.studio.domain.SemanticContext.SYSTEM
         storyAnalysis -> com.forgeprom.studio.domain.StoryAnalysis.SYSTEM
         cinematicScene -> com.forgeprom.studio.domain.SceneDraft.system(sceneFormat)

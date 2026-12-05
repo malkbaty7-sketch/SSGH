@@ -48,6 +48,7 @@ import com.forgeprom.studio.ui.screens.AboutScreen
 import com.forgeprom.studio.ui.screens.AnalysisScreen
 import com.forgeprom.studio.ui.screens.BackupScreen
 import com.forgeprom.studio.ui.screens.CreateScreen
+import com.forgeprom.studio.ui.screens.CinematicStudioScreen
 import com.forgeprom.studio.ui.screens.DashboardScreen
 import com.forgeprom.studio.ui.screens.EditorScreen
 import com.forgeprom.studio.ui.screens.ImageScreen
@@ -67,6 +68,7 @@ import com.forgeprom.studio.ui.state.EditorViewModel
 import com.forgeprom.studio.ui.state.ConversationsViewModel
 import com.forgeprom.studio.ui.state.ProjectChatViewModel
 import com.forgeprom.studio.ui.state.StoryBooksViewModel
+import com.forgeprom.studio.core.cinematic.CinematicStudioViewModel
 import com.forgeprom.studio.ui.state.appViewModel
 
 private data class Tab(
@@ -96,6 +98,7 @@ fun AppNavHost(container: AppContainer, onSignOut: () -> Unit = {}) {
     val conversationsViewModel: ConversationsViewModel = appViewModel(container)
     val projectChatViewModel: ProjectChatViewModel = appViewModel(container)
     val storyBooksViewModel: StoryBooksViewModel = appViewModel(container)
+    val cinematicStudioViewModel: CinematicStudioViewModel = appViewModel(container)
     val backStack by nav.currentBackStackEntryAsState()
     val currentRoute = backStack?.destination?.route
     fun select(route: String) {
@@ -118,6 +121,7 @@ fun AppNavHost(container: AppContainer, onSignOut: () -> Unit = {}) {
         Destinations.ABOUT -> "حول التطبيق"
         Destinations.PROMPT_LIBRARY -> "الموجهات السابقة"
         Destinations.STORY_BOOKS -> "مكتبة الكتب"
+        Destinations.CINEMATIC_STUDIO -> "استوديو الإنتاج السينمائي"
         Destinations.PROVIDERS -> "مزوّدو الذكاء الاصطناعي"
         else -> null
     }
@@ -212,7 +216,8 @@ fun AppNavHost(container: AppContainer, onSignOut: () -> Unit = {}) {
                                 onImage = { nav.navigate(Destinations.IMAGE) },
                                 onAbout = { nav.navigate(Destinations.ABOUT) },
                                 onPromptHistory = { nav.navigate(Destinations.PROMPT_LIBRARY) },
-                                onStoryBooks = { nav.navigate(Destinations.STORY_BOOKS) }
+                                onStoryBooks = { nav.navigate(Destinations.STORY_BOOKS) },
+                                onCinematicStudio = { nav.navigate(Destinations.CINEMATIC_STUDIO) }
                             )
                         }
                         composable(Destinations.CREATE) {
@@ -254,6 +259,9 @@ fun AppNavHost(container: AppContainer, onSignOut: () -> Unit = {}) {
                         }
                         composable(Destinations.STORY_BOOKS) {
                             StoryBooksScreen(container = container, viewModel = storyBooksViewModel)
+                        }
+                        composable(Destinations.CINEMATIC_STUDIO) {
+                            CinematicStudioScreen(container = container, viewModel = cinematicStudioViewModel)
                         }
                         composable(Destinations.PROJECT_DETAIL) { entry ->
                             val id = entry.arguments?.getString("id")?.toLongOrNull() ?: 0L
