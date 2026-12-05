@@ -2,7 +2,7 @@ name: Android CI
 
 on:
   push:
-    branches: [ main ]
+    branches: [ '**' ]
   pull_request:
     branches: [ main ]
   workflow_dispatch:
@@ -71,6 +71,7 @@ jobs:
         with:
           name: forgeprom-debug-apk
           path: app/build/outputs/apk/debug/*.apk
+          retention-days: 30
 
       - name: Build release APK (R8 + shrink)
         shell: bash
@@ -85,3 +86,4 @@ jobs:
         with:
           name: forgeprom-release-unsigned-apk
           path: app/build/outputs/apk/release/*.apk
+          retention-days: 30
