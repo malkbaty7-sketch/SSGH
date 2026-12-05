@@ -8,6 +8,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -205,6 +208,7 @@ fun ProjectChatScreen(
     var draft by remember(conversationId) { mutableStateOf("") }
     var showCloudNotice by remember(conversationId) { mutableStateOf(false) }
     var showContinuityDialog by remember(conversationId) { mutableStateOf(false) }
+    var showContextPreview by remember(conversationId) { mutableStateOf(false) }
     val lazyState = rememberLazyListState()
 
     LaunchedEffect(conversationId) { viewModel.load(conversationId) }
@@ -254,6 +258,9 @@ fun ProjectChatScreen(
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     TextButton(onClick = { showCloudNotice = true }) { LocalizedText("كيف تُستخدم بيانات المشروع؟") }
+                    TextButton(onClick = { showContextPreview = true; viewModel.prepareContextPreview(draft) }) {
+                        LocalizedText("معاينة السياق")
+                    }
                     TextButton(onClick = { showContinuityDialog = true }) { Text("ذاكرة المتابعة") }
                     val chatContext = androidx.compose.ui.platform.LocalContext.current
                     TextButton(onClick = {
@@ -517,6 +524,32 @@ fun ProjectChatScreen(
                 Icon(Icons.Outlined.Send, contentDescription = "إرسال الرسالة")
             }
         }
+    }
+
+    if (showContextPreview) {
+        AlertDialog(
+            onDismissRequest = { showContextPreview = false },
+            title = { LocalizedText("معاينة السياق قبل الإرسال") },
+            text = {
+                Column(
+                    Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    LocalizedText(
+                        "هذه معاينة محلية فقط؛ لم يُرسل أي طلب. قد يختلف ترتيب الرسائل بحسب المحرك المختار. أغلقها وعدّل وصف المشروع أو ذاكرة المتابعة إذا رغبت.",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    if (state.contextPreviewLoading) CircularProgressIndicator()
+                    else Text(state.contextPreview.ifBlank { "لا توجد معاينة جاهزة." })
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showContextPreview = false }) { LocalizedText("إغلاق") }
+            },
+            dismissButton = {
+                TextButton(onClick = { viewModel.prepareContextPreview(draft) }) { LocalizedText("تحديث المعاينة") }
+            }
+        )
     }
 
     if (showCloudNotice) {

@@ -696,4 +696,10 @@
     <string name="ui636">"تعديل المشهد / الاتساق"</string>
     <string name="ui637">"حذف"</string>
     <string name="ui638">"فحص الاستمرارية والحقبة"</string>
+    <string name="ui639">"معاينة السياق"</string>
+    <string name="ui640">"معاينة السياق قبل الإرسال"</string>
+    <string name="ui641">"هذه معاينة محلية فقط؛ لم يُرسل أي طلب. قد يختلف ترتيب الرسائل بحسب المحرك المختار. أغلقها وعدّل وصف المشروع أو ذاكرة المتابعة إذا رغبت."</string>
+    <string name="ui642">"تحديث المعاينة"</string>
+    <string name="ui643">"إغلاق"</string>
+    <string name="ui644">"تعذّر تجهيز المعاينة المحلية للسياق."</string>
 </resources>

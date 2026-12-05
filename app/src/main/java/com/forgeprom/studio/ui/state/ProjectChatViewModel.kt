@@ -46,6 +46,8 @@ class ProjectChatViewModel(private val container: AppContainer) : ViewModel() {
         val partialFailedConnectionId: String? = null,
         val partialHasAlternative: Boolean = false,
         val continuity: ContinuitySnapshot? = null,
+        val contextPreview: String = "",
+        val contextPreviewLoading: Boolean = false,
         val actionFeedback: String? = null
     )
 
@@ -188,6 +190,60 @@ class ProjectChatViewModel(private val container: AppContainer) : ViewModel() {
 
     fun clearActionFeedback() {
         _state.value = _state.value.copy(actionFeedback = null)
+    }
+
+    /** Builds a local-only preview of project memory and recent turns before the user sends. */
+    fun prepareContextPreview(currentDraft: String) {
+        val snapshot = _state.value
+        val project = snapshot.project ?: return
+        _state.value = snapshot.copy(contextPreviewLoading = true, contextPreview = "")
+        viewModelScope.launch {
+            try {
+                val preview = withContext(Dispatchers.IO) {
+                    val hub = container.providerConnections.state.value
+                    val providerHub = hub.connections.isNotEmpty() && (
+                        hub.chatSelectionMode == ChatSelectionMode.AUTO || hub.selectedConnectionId.isNotBlank()
+                    )
+                    val engine = container.engines.defaultForTask("general")
+                    val compact = !providerHub && engine.id == "local.neural"
+                    val context = buildProjectContext(project, compact)
+                    val messageRows = when (val current = _messages.value) {
+                        is UiState.Content -> current.value
+                        else -> emptyList()
+                    }
+                    val history = messageRows.takeLast(if (compact) 4 else 6)
+                        .joinToString("\\n") { "${it.role}: ${it.content.take(if (compact) 250 else 1_200)}" }
+                    val continuity = container.continuityStore.load(conversationId)
+                    buildString {
+                        appendLine("ذاكرة المشروع (محلية):")
+                        appendLine(context.ifBlank { "لا توجد معلومات مشروع محفوظة حالياً." })
+                        if (history.isNotBlank()) {
+                            appendLine("\\nأحدث رسائل المحادثة:")
+                            appendLine(history)
+                        }
+                        if (providerHub && continuity != null) {
+                            appendLine("\\nذاكرة المتابعة التي قد تُرفق للمحرك:")
+                            appendLine(continuity.summary.take(900))
+                            appendLine(continuity.decisions.takeLast(8).joinToString("\\n"))
+                            appendLine(continuity.partialDraft.takeLast(1_200))
+                        }
+                        if (currentDraft.isNotBlank()) {
+                            appendLine("\\nطلبك الحالي (لن يُرسل إلا عند ضغط إرسال):")
+                            appendLine(currentDraft.trim().take(2_000))
+                        }
+                    }.take(12_000)
+                }
+                _state.value = _state.value.copy(contextPreview = preview, contextPreviewLoading = false)
+            } catch (e: CancellationException) {
+                _state.value = _state.value.copy(contextPreviewLoading = false)
+                throw e
+            } catch (_: Exception) {
+                _state.value = _state.value.copy(
+                    contextPreview = "تعذّر تجهيز المعاينة المحلية للسياق.",
+                    contextPreviewLoading = false
+                )
+            }
+        }
     }
 
     /** Stops an in-flight generation and preserves any partial streamed text. */
