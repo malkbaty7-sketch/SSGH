@@ -148,7 +148,7 @@ fun BackupScreen(container: AppContainer) {
 
         SectionCard("تصدير نسخة احتياطية", icon = Icons.Outlined.UploadFile) {
             Text(
-                "ملف JSON واحد يحتوي المشاريع وموجّهاتها ومحادثاتها ورسائلها وتحليلاتها وملفات المحرر والكتب المحلية. " +
+                "ملف JSON واحد يحتوي المشاريع وموجّهاتها وسجل نسخها ومحادثاتها ورسائلها وتحليلاتها وملفات المحرر والكتب المحلية. " +
                     "لا يحتوي مفاتيح API ولا إعدادات الجهاز ولا المسودات غير المحفوظة.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -195,7 +195,8 @@ fun BackupScreen(container: AppContainer) {
             text = {
                 Text(
                     "الملف يحتوي " + document.projects.size + " مشروعاً و" +
-                        document.prompts.size + " موجّهاً و" + document.storyBooks.size +
+                        document.prompts.size + " موجّهاً و" + document.promptVersions.size +
+                        " نسخة للموجّهات و" + document.storyBooks.size +
                         " كتاباً محلياً. سيُضاف منها ما ليس موجوداً فقط، " +
                         "ولن تُحذف بياناتك الحالية. هل تريد المتابعة؟"
                 )
@@ -218,7 +219,7 @@ fun BackupScreen(container: AppContainer) {
                                     " تُجوهل " + report.booksSkipped + " كتاباً موجوداً مسبقاً."
                                 } else ""
                                 message = "اكتملت الاستعادة: " + report.projectsRestored + " مشروعاً، " +
-                                    report.promptsRestored + " موجّهاً، " +
+                                    report.promptsRestored + " موجّهاً، " + report.promptVersionsRestored + " نسخة للموجّهات، " +
                                     report.attachmentsRestored + " عنصراً ملحقاً، " +
                                     report.booksRestored + " كتاباً." + skippedProjects + skippedBooks
                                 pending = null

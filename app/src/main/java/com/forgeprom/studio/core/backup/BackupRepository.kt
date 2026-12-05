@@ -20,12 +20,13 @@ import java.time.OffsetDateTime
 data class RestoreReport(
     val projectsRestored: Int = 0,
     val promptsRestored: Int = 0,
+    val promptVersionsRestored: Int = 0,
     val attachmentsRestored: Int = 0,
     val projectsSkipped: Int = 0,
     val booksRestored: Int = 0,
     val booksSkipped: Int = 0
 ) {
-    val totalRestored: Int get() = projectsRestored + promptsRestored + attachmentsRestored + booksRestored
+    val totalRestored: Int get() = projectsRestored + promptsRestored + promptVersionsRestored + attachmentsRestored + booksRestored
 }
 
 /**
@@ -42,6 +43,10 @@ class BackupRepository(private val db: ForgepromDatabase) {
             // Snapshot all collections in one transaction so a concurrent
             // project/book edit cannot produce a half-consistent file.
             db.withTransaction {
+                val promptVersionCount = db.promptVersionDao().countAll()
+                if (promptVersionCount > BackupRules.MAX_PROMPT_VERSIONS) {
+                    throw JsonSizeLimitException("Too many prompt versions for one backup")
+                }
                 val bookCount = db.storyBookDao().bookCount()
                 val bookParts = db.storyBookDao().partCount()
                 val bookBytes = db.storyBookDao().contentBytes()
@@ -54,6 +59,7 @@ class BackupRepository(private val db: ForgepromDatabase) {
                     exportedAt = exportedAt,
                     projects = db.projectDao().allOnce().map { it.toBackup() },
                     prompts = db.promptDao().allOnce().map { it.toBackup() },
+                    promptVersions = db.promptVersionDao().allOnce().map { it.toBackup() },
                     analyses = db.analysisDao().allOnce().map { it.toBackup() },
                     editorFiles = db.editorFileDao().allOnce().map { it.toBackup() },
                     imageAnalyses = db.imageAnalysisDao().allOnce().map { it.toBackup() },
@@ -94,6 +100,11 @@ class BackupRepository(private val db: ForgepromDatabase) {
                     planned.copy(id = 0, projectId = projectId)
                 )
             }
+            val restoredPromptVersions = plan.promptVersionsToInsert.mapNotNull { planned ->
+                val promptId = promptIdMap[planned.promptId] ?: return@mapNotNull null
+                planned.copy(id = 0, promptId = promptId)
+            }
+            restoredPromptVersions.forEach { db.promptVersionDao().insert(it) }
             plan.analysesToInsert.forEach { planned ->
                 val projectId = projectIdMap[planned.projectId] ?: return@forEach
                 db.analysisDao().insert(planned.copy(id = 0, projectId = projectId))
@@ -128,6 +139,7 @@ class BackupRepository(private val db: ForgepromDatabase) {
             RestoreReport(
                 projectsRestored = projectIdMap.size,
                 promptsRestored = promptIdMap.size,
+                promptVersionsRestored = restoredPromptVersions.size,
                 attachmentsRestored = plan.attachmentsToInsert,
                 projectsSkipped = projectsSkipped,
                 booksRestored = plan.booksToInsert.count { planned ->
@@ -152,6 +164,10 @@ private fun PromptEntity.toBackup(): BackupPrompt = BackupPrompt(
     id = id, projectId = projectId, title = title, content = content, language = language,
     qualityScore = qualityScore, goal = goal, tech = tech, isImageInspired = isImageInspired,
     createdAt = createdAt, updatedAt = updatedAt
+)
+
+private fun com.forgeprom.studio.core.data.PromptVersionEntity.toBackup(): BackupPromptVersion = BackupPromptVersion(
+    id = id, promptId = promptId, title = title, content = content, createdAt = createdAt
 )
 
 private fun AnalysisEntity.toBackup(): BackupAnalysis = BackupAnalysis(

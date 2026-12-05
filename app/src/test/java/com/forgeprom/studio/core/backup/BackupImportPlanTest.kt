@@ -20,6 +20,7 @@ class BackupImportPlanTest {
             exportedAt = "now",
             projects = listOf(project(7)),
             prompts = listOf(prompt(11, 7)),
+            promptVersions = listOf(BackupPromptVersion(21, 11, "قديم", "نص قديم")),
             analyses = listOf(BackupAnalysis(id = 1, projectId = 7, summary = "ملخص")),
             editorFiles = listOf(BackupEditorFile(id = 1, projectId = 7, fileName = "a.md")),
             imageAnalyses = listOf(BackupImageAnalysis(id = 1, projectId = 7, screenType = "شاشة")),
@@ -34,6 +35,7 @@ class BackupImportPlanTest {
         assertTrue(plan.projectsToInsert.isEmpty())
         assertEquals(setOf(7L), plan.skippedProjectIds)
         assertTrue(plan.promptsToInsert.isEmpty())
+        assertTrue(plan.promptVersionsToInsert.isEmpty())
         assertEquals(0, plan.attachmentsToInsert)
         assertTrue(plan.booksToInsert.isEmpty())
         assertEquals(0, plan.partsToInsert.size)
@@ -56,6 +58,23 @@ class BackupImportPlanTest {
         assertEquals(7L, plan.projectsToInsert.single().id)
         assertEquals(11L, plan.promptsToInsert.single().id)
         assertEquals(7L, plan.promptsToInsert.single().projectId)
+    }
+
+    @Test
+    fun `prompt versions follow remapped prompt and are capped to twenty latest`() {
+        val document = BackupDocument(
+            exportedAt = "now",
+            projects = listOf(project(7)),
+            prompts = listOf(prompt(11, 7)),
+            promptVersions = (1..25).map { index ->
+                BackupPromptVersion(index.toLong(), 11, "v$index", "content$index", index.toLong())
+            }
+        )
+        val plan = BackupImportPlan.from(document) { null }
+        assertEquals(20, plan.promptVersionsToInsert.size)
+        assertTrue(plan.promptVersionsToInsert.all { it.promptId == 11L && it.id == 0L })
+        assertEquals(25L, plan.promptVersionsToInsert.maxOf { it.createdAt })
+        assertEquals(6L, plan.promptVersionsToInsert.minOf { it.createdAt })
     }
 
     @Test

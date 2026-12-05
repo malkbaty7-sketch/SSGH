@@ -228,6 +228,12 @@ interface PromptVersionDao {
     @Insert
     suspend fun insert(version: PromptVersionEntity): Long
 
+    @Query("SELECT * FROM prompt_versions ORDER BY promptId, createdAt DESC, id DESC")
+    suspend fun allOnce(): List<PromptVersionEntity>
+
+    @Query("SELECT COUNT(*) FROM prompt_versions")
+    suspend fun countAll(): Int
+
     /** يُبقي أحدث N نسخة فقط لكل موجّه. */
     @Query("DELETE FROM prompt_versions WHERE promptId = :promptId AND id NOT IN (SELECT id FROM prompt_versions WHERE promptId = :promptId ORDER BY createdAt DESC, id DESC LIMIT :keep)")
     suspend fun trim(promptId: Long, keep: Int)

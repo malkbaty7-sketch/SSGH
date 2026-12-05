@@ -7,6 +7,7 @@ import com.forgeprom.studio.core.data.ProjectConversationEntity
 import com.forgeprom.studio.core.data.ProjectEntity
 import com.forgeprom.studio.core.data.ProjectMessageEntity
 import com.forgeprom.studio.core.data.PromptEntity
+import com.forgeprom.studio.core.data.PromptVersionEntity
 import com.forgeprom.studio.core.data.StoryBookEntity
 import com.forgeprom.studio.core.data.StoryBookPartEntity
 
@@ -17,6 +18,7 @@ import com.forgeprom.studio.core.data.StoryBookPartEntity
 data class BackupImportPlan(
     val projectsToInsert: List<ProjectEntity>,
     val promptsToInsert: List<PromptEntity>,
+    val promptVersionsToInsert: List<PromptVersionEntity>,
     val analysesToInsert: List<AnalysisEntity>,
     val editorFilesToInsert: List<EditorFileEntity>,
     val imageAnalysesToInsert: List<ImageAnalysisEntity>,
@@ -86,6 +88,21 @@ data class BackupImportPlan(
                     updatedAt = prompt.updatedAt
                 )
             }
+
+            val promptVersions = document.promptVersions
+                .groupBy { it.promptId }
+                .values
+                .flatMap { versions -> versions.sortedByDescending { it.createdAt }.take(20) }
+                .mapNotNull { version ->
+                    val promptId = promptIdMap[version.promptId] ?: return@mapNotNull null
+                    PromptVersionEntity(
+                        id = 0,
+                        promptId = promptId,
+                        title = version.title,
+                        content = version.content,
+                        createdAt = version.createdAt
+                    )
+                }
 
             val analyses = mutableListOf<AnalysisEntity>()
             val files = mutableListOf<EditorFileEntity>()
@@ -192,6 +209,7 @@ data class BackupImportPlan(
             return BackupImportPlan(
                 projectsToInsert = projects,
                 promptsToInsert = prompts,
+                promptVersionsToInsert = promptVersions,
                 analysesToInsert = analyses,
                 editorFilesToInsert = files,
                 imageAnalysesToInsert = images,
