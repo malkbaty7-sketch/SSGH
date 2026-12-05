@@ -212,23 +212,23 @@ class ProjectChatViewModel(private val container: AppContainer) : ViewModel() {
                         else -> emptyList()
                     }
                     val history = messageRows.takeLast(if (compact) 4 else 6)
-                        .joinToString("\\n") { "${it.role}: ${it.content.take(if (compact) 250 else 1_200)}" }
+                        .joinToString("\n") { "${it.role}: ${it.content.take(if (compact) 250 else 1_200)}" }
                     val continuity = container.continuityStore.load(conversationId)
                     buildString {
                         appendLine("ذاكرة المشروع (محلية):")
                         appendLine(context.ifBlank { "لا توجد معلومات مشروع محفوظة حالياً." })
                         if (history.isNotBlank()) {
-                            appendLine("\\nأحدث رسائل المحادثة:")
+                            appendLine("\nأحدث رسائل المحادثة:")
                             appendLine(history)
                         }
                         if (providerHub && continuity != null) {
-                            appendLine("\\nذاكرة المتابعة التي قد تُرفق للمحرك:")
+                            appendLine("\nذاكرة المتابعة التي قد تُرفق للمحرك:")
                             appendLine(continuity.summary.take(900))
-                            appendLine(continuity.decisions.takeLast(8).joinToString("\\n"))
+                            appendLine(continuity.decisions.takeLast(8).joinToString("\n"))
                             appendLine(continuity.partialDraft.takeLast(1_200))
                         }
                         if (currentDraft.isNotBlank()) {
-                            appendLine("\\nطلبك الحالي (لن يُرسل إلا عند ضغط إرسال):")
+                            appendLine("\nطلبك الحالي (لن يُرسل إلا عند ضغط إرسال):")
                             appendLine(currentDraft.trim().take(2_000))
                         }
                     }.take(12_000)

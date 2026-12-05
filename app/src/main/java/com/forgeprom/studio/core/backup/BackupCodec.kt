@@ -132,6 +132,7 @@ data class BackupStoryBookPart(
  */
 data class BackupDocument(
     val exportedAt: String,
+    val sourceVersion: Int = BackupRules.VERSION,
     val projects: List<BackupProject> = emptyList(),
     val prompts: List<BackupPrompt> = emptyList(),
     val promptVersions: List<BackupPromptVersion> = emptyList(),
@@ -240,6 +241,7 @@ data class BackupDocument(
 
             return BackupDocument(
                 exportedAt = root["exportedAt"] as? String ?: "",
+                sourceVersion = version.toInt(),
                 projects = projectsRaw.mapIndexed { i, item -> project(item.objectField("projects", i)) },
                 prompts = promptsRaw.mapIndexed { i, item -> prompt(item.objectField("prompts", i)) },
                 promptVersions = promptVersionsRaw.mapIndexed { i, item -> promptVersion(item.objectField("promptVersions", i)) },
