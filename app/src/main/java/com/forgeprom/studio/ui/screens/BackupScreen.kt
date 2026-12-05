@@ -62,6 +62,7 @@ fun BackupScreen(container: AppContainer) {
     var error by remember { mutableStateOf<String?>(null) }
     var pending by remember { mutableStateOf<BackupDocument?>(null) }
     var pendingJson by remember { mutableStateOf<String?>(null) }
+    var pendingPreview by remember { mutableStateOf<com.forgeprom.studio.core.backup.RestorePreview?>(null) }
 
     fun fail(text: String) {
         error = text
@@ -121,7 +122,9 @@ fun BackupScreen(container: AppContainer) {
                 if (text == null) {
                     fail("تعذّر قراءة الملف، أو أنه يتجاوز الحد الأقصى (٨ ميغابايت).")
                 } else {
-                    pending = BackupDocument.fromJson(text)
+                    val document = BackupDocument.fromJson(text)
+                    pendingPreview = repository.previewRestore(document, text)
+                    pending = document
                     pendingJson = text
                 }
             } catch (e: CancellationException) {
@@ -188,22 +191,32 @@ fun BackupScreen(container: AppContainer) {
         )
     }
 
-    pending?.let { document ->
+    pending?.let {
         AlertDialog(
-            onDismissRequest = { if (!busy) { pending = null; pendingJson = null } },
+            onDismissRequest = { if (!busy) { pending = null; pendingJson = null; pendingPreview = null } },
             title = { Text("تأكيد الاستعادة") },
             text = {
+                val preview = pendingPreview
                 Text(
-                    "الملف يحتوي " + document.projects.size + " مشروعاً و" +
-                        document.prompts.size + " موجّهاً و" + document.promptVersions.size +
-                        " نسخة للموجّهات و" + document.storyBooks.size +
-                        " كتاباً محلياً. سيُضاف منها ما ليس موجوداً فقط، " +
-                        "ولن تُحذف بياناتك الحالية. هل تريد المتابعة؟"
+                    if (preview == null) "تعذّر حساب معاينة الاستعادة. ألغِ العملية واختر الملف مجدداً."
+                    else buildString {
+                        append("إصدار الملف: v").append(preview.sourceVersion)
+                        append(" · الحجم: ").append(preview.fileBytes).append(" بايت")
+                        if (preview.exportedAt.isNotBlank()) append(" · تاريخ التصدير: ").append(preview.exportedAt)
+                        append("\n\nسيُضاف: ").append(preview.projectsToAdd).append(" مشروع، ")
+                        append(preview.promptsToAdd).append(" موجّه، ")
+                        append(preview.promptVersionsToAdd).append(" نسخة موجّه، ")
+                        append(preview.attachmentsToAdd).append(" ملحق، و")
+                        append(preview.booksToAdd).append(" كتاب.")
+                        append("\nسيُتخطّى: ").append(preview.projectsSkipped).append(" مشروعاً موجوداً")
+                        append(" و").append(preview.booksSkipped).append(" كتاباً موجوداً.")
+                        append("\nلن تُحذف أي بيانات حالية. هل تريد المتابعة؟")
+                    }
                 )
             },
             confirmButton = {
                 TextButton(
-                    enabled = !busy,
+                    enabled = !busy && pendingPreview != null,
                     onClick = {
                         val json = pendingJson ?: return@TextButton
                         busy = true
@@ -224,6 +237,7 @@ fun BackupScreen(container: AppContainer) {
                                     report.booksRestored + " كتاباً." + skippedProjects + skippedBooks
                                 pending = null
                                 pendingJson = null
+                                pendingPreview = null
                             } catch (e: CancellationException) {
                                 throw e
                             } catch (_: Exception) {
@@ -236,7 +250,7 @@ fun BackupScreen(container: AppContainer) {
                 ) { Text("استعادة") }
             },
             dismissButton = {
-                TextButton(enabled = !busy, onClick = { pending = null; pendingJson = null }) {
+                TextButton(enabled = !busy, onClick = { pending = null; pendingJson = null; pendingPreview = null }) {
                     Text("إلغاء")
                 }
             }

@@ -696,4 +696,10 @@
     <string name="ui636">"Edit scene / continuity"</string>
     <string name="ui637">"Delete"</string>
     <string name="ui638">"Continuity and era review"</string>
+    <string name="ui639">"Preview context"</string>
+    <string name="ui640">"Context preview before sending"</string>
+    <string name="ui641">"This is a local preview only; no request was sent. Message ordering may vary by selected engine. Close this dialog and edit the project description or continuity memory if needed."</string>
+    <string name="ui642">"Refresh preview"</string>
+    <string name="ui643">"Close"</string>
+    <string name="ui644">"Could not prepare the local context preview."</string>
 </resources>

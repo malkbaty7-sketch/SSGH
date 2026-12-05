@@ -12,6 +12,7 @@ import com.forgeprom.studio.core.data.ProjectConversationEntity
 import com.forgeprom.studio.core.data.ProjectEntity
 import com.forgeprom.studio.core.data.ProjectMessageEntity
 import com.forgeprom.studio.core.data.PromptEntity
+import com.forgeprom.studio.core.data.PromptVersionEntity
 import com.forgeprom.studio.core.data.StoryBookEntity
 import com.forgeprom.studio.core.data.StoryBookPartEntity
 import kotlinx.coroutines.Dispatchers
@@ -51,6 +52,9 @@ class BackupRepositoryTest {
         val promptId = source.promptDao().insert(
             PromptEntity(projectId = projectId, title = "موجّه", content = "محتوى", createdAt = 11, updatedAt = 21)
         )
+        source.promptVersionDao().insert(
+            PromptVersionEntity(promptId = promptId, title = "نسخة سابقة", content = "محتوى سابق", createdAt = 9)
+        )
         val conversationId = source.projectConversationDao().insert(
             ProjectConversationEntity(projectId = projectId, title = "محادثة", createdAt = 12, updatedAt = 22)
         )
@@ -79,10 +83,18 @@ class BackupRepositoryTest {
         source.storyBookDao().insertParts(listOf(StoryBookPartEntity("free", 1, "حر")))
 
         val json = BackupRepository(source).exportJson(exportedAt = "now")
-        val report = BackupRepository(target).restoreJson(json)
+        val targetRepository = BackupRepository(target)
+        val preview = targetRepository.previewRestore(BackupDocument.fromJson(json), json)
+        assertEquals(1, preview.projectsToAdd)
+        assertEquals(1, preview.promptsToAdd)
+        assertEquals(1, preview.promptVersionsToAdd)
+        assertEquals(2, preview.booksToAdd)
+        assertEquals(0, preview.projectsSkipped)
+        val report = targetRepository.restoreJson(json)
 
         assertEquals(1, report.projectsRestored)
         assertEquals(1, report.promptsRestored)
+        assertEquals(1, report.promptVersionsRestored)
         assertEquals(5, report.attachmentsRestored)
         assertEquals(2, report.booksRestored)
         assertEquals(0, report.projectsSkipped)
@@ -90,6 +102,9 @@ class BackupRepositoryTest {
         val restoredProject = target.projectDao().allOnce().single()
         val restoredPrompt = target.promptDao().allOnce().single()
         assertEquals(restoredProject.id, restoredPrompt.projectId)
+        val restoredVersion = target.promptVersionDao().recentOnce(restoredPrompt.id).single()
+        assertEquals(restoredPrompt.id, restoredVersion.promptId)
+        assertEquals("نسخة سابقة", restoredVersion.title)
         assertEquals(1, target.analysisDao().allOnce().size)
         assertEquals(1, target.editorFileDao().allOnce().size)
         assertEquals(1, target.imageAnalysisDao().allOnce().size)

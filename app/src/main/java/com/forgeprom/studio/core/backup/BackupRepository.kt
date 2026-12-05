@@ -17,6 +17,19 @@ import kotlinx.coroutines.withContext
 import java.time.OffsetDateTime
 
 /** نتيجة الاستعادة: ما أُضيف فعلاً وما تُجوهل لأنه موجود مسبقاً. */
+data class RestorePreview(
+    val sourceVersion: Int,
+    val exportedAt: String,
+    val fileBytes: Long,
+    val projectsToAdd: Int,
+    val promptsToAdd: Int,
+    val promptVersionsToAdd: Int,
+    val attachmentsToAdd: Int,
+    val booksToAdd: Int,
+    val projectsSkipped: Int,
+    val booksSkipped: Int
+)
+
 data class RestoreReport(
     val projectsRestored: Int = 0,
     val promptsRestored: Int = 0,
@@ -71,6 +84,28 @@ class BackupRepository(private val db: ForgepromDatabase) {
                 document.toJson()
             }
         }
+
+    suspend fun previewRestore(document: BackupDocument, rawJson: String): RestorePreview = withContext(Dispatchers.IO) {
+        val existingByKey = db.projectDao().allOnce().associateBy { projectKey(it.name, it.createdAt) }
+        val existingBookIds = db.storyBookDao().allBooksOnce().mapTo(HashSet()) { it.id }
+        val plan = BackupImportPlan.from(
+            document = document,
+            existingBook = { it in existingBookIds },
+            existingProject = { project -> existingByKey[projectKey(project.name, project.createdAt)]?.id }
+        )
+        RestorePreview(
+            sourceVersion = document.sourceVersion,
+            exportedAt = document.exportedAt,
+            fileBytes = SimpleJson.utf8Length(rawJson),
+            projectsToAdd = plan.projectsToInsert.size,
+            promptsToAdd = plan.promptsToInsert.size,
+            promptVersionsToAdd = plan.promptVersionsToInsert.size,
+            attachmentsToAdd = plan.attachmentsToInsert,
+            booksToAdd = plan.booksToInsert.size,
+            projectsSkipped = plan.projectsSkipped,
+            booksSkipped = plan.booksSkipped
+        )
+    }
 
     suspend fun restoreJson(text: String): RestoreReport = withContext(Dispatchers.IO) {
         val document = BackupDocument.fromJson(text)
