@@ -20,7 +20,7 @@ import org.json.JSONObject
 import java.util.concurrent.TimeUnit
 
 internal class BillingHttpException(val status: Int) : java.io.IOException()
-internal class UsageHttpException(val status: Int) : java.io.IOException()
+internal class UsageHttpException(val status: Int, val retryAfterSeconds: Int? = null) : java.io.IOException()
 
 /**
  * R5 — محرك متوافق مع OpenAI (متعدد المزودين: OpenAI، Groq، Together، إلخ)
@@ -268,7 +268,7 @@ class OpenAiCompatEngine(
         val url = base.newBuilder().addPathSegment("jobs").addQueryParameter("limit", limit.toString()).build()
         val request = Request.Builder().url(url).header("Authorization", "Bearer $key").build()
         jobsClient.newBuilder().callTimeout(20, TimeUnit.SECONDS).build().newCall(request).execute().use { response ->
-            if (!response.isSuccessful) throw UsageHttpException(response.code)
+            if (!response.isSuccessful) throw UsageHttpException(response.code, response.header("Retry-After")?.toLongOrNull()?.coerceIn(1, 3600)?.toInt())
             JSONObject(response.body?.string().orEmpty()).getJSONArray("jobs").also { jobs ->
                 for (i in 0 until jobs.length()) jobs.getJSONObject(i)
             }
@@ -286,7 +286,7 @@ class OpenAiCompatEngine(
             .url(base.newBuilder().addPathSegment("account").build())
             .header("Authorization", "Bearer $key").build()
         jobsClient.newBuilder().callTimeout(20, TimeUnit.SECONDS).build().newCall(request).execute().use { response ->
-            if (!response.isSuccessful) throw UsageHttpException(response.code)
+            if (!response.isSuccessful) throw UsageHttpException(response.code, response.header("Retry-After")?.toLongOrNull()?.coerceIn(1, 3600)?.toInt())
             JSONObject(response.body?.string().orEmpty()).also { profile ->
                 require(profile.has("plan") && profile.has("requestsPerMinute") && profile.has("services"))
             }
@@ -304,7 +304,7 @@ class OpenAiCompatEngine(
             .url(base.newBuilder().addPathSegment("usage").build())
             .header("Authorization", "Bearer $key").build()
         jobsClient.newBuilder().callTimeout(20, TimeUnit.SECONDS).build().newCall(request).execute().use { response ->
-            if (!response.isSuccessful) throw UsageHttpException(response.code)
+            if (!response.isSuccessful) throw UsageHttpException(response.code, response.header("Retry-After")?.toLongOrNull()?.coerceIn(1, 3600)?.toInt())
             JSONObject(response.body?.string().orEmpty()).getJSONArray("days").also { days ->
                 for (i in 0 until days.length()) days.getJSONObject(i)
             }

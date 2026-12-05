@@ -35,6 +35,10 @@ import java.util.Locale
 
 private data class GatewayJobItem(val id: String, val status: String, val createdAt: String, val result: String)
 
+private fun rateLimitMessage(error: UsageHttpException): String = error.retryAfterSeconds?.let {
+    "بلغت حد الطلبات. أعد المحاولة بعد $it ثانية."
+} ?: "بلغت حد الطلبات؛ انتظر قليلاً ثم أعد المحاولة."
+
 private fun jobStatusLabel(status: String): String = when (status) {
     "queued" -> "بانتظار التنفيذ"
     "running" -> "قيد التنفيذ"
@@ -108,7 +112,7 @@ internal fun GatewayUsage(container: AppContainer, cloudConsent: Boolean) {
                 jobsState = JobsState.Failed(when (e.status) {
                     401, 403 -> "رمز الحساب غير مقبول. تحقّق منه ثم أعد المحاولة."
                     404 -> "سجل المهام غير مفعّل على هذه البوابة."
-                    429 -> "بلغت حد الطلبات؛ انتظر قليلاً ثم أعد المحاولة."
+                    429 -> rateLimitMessage(e)
                     else -> "تعذّر جلب المهام الآن."
                 })
             } catch (_: Exception) {
@@ -147,7 +151,7 @@ internal fun GatewayUsage(container: AppContainer, cloudConsent: Boolean) {
                 accountState = AccountState.Failed(when (e.status) {
                     401, 403 -> "رمز الحساب غير مقبول. تحقّق منه ثم أعد المحاولة."
                     404 -> "هذه البوابة لا تدعم ملف الحساب بعد."
-                    429 -> "بلغت حد الطلبات؛ انتظر قليلاً ثم أعد المحاولة."
+                    429 -> rateLimitMessage(e)
                     else -> "تعذّر جلب ملف الحساب الآن."
                 })
             } catch (_: Exception) {
@@ -177,7 +181,7 @@ internal fun GatewayUsage(container: AppContainer, cloudConsent: Boolean) {
                 state = UsageState.Failed(when (e.status) {
                     401, 403 -> "لم تقبل البوابة رمز الحساب. تحقّق منه ثم أعد المحاولة."
                     404 -> "سجل الاستهلاك غير مُفعّل على هذه البوابة. اطلب من مشغّلها تفعيل ENABLE_USAGE."
-                    429 -> "بلغت حد الطلبات. انتظر قليلاً ثم أعد المحاولة."
+                    429 -> rateLimitMessage(e)
                     else -> "لم تتمكن البوابة من جلب الاستهلاك الآن. أعد المحاولة لاحقاً."
                 })
             } catch (_: IllegalArgumentException) {
