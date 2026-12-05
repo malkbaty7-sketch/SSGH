@@ -257,6 +257,42 @@ class OpenAiCompatEngine(
         }
     }
 
+    /** استرجاع أحدث مهام الحساب؛ لا يعيد إرسال الطلبات ولا يستهلك حصة توليد. */
+    internal suspend fun gatewayJobs(limit: Int = 20): JSONArray = withContext(Dispatchers.IO) {
+        require(limit in 1..50)
+        val base = apiKeyStore.openAiBaseUrl().trimEnd('/').toHttpUrl()
+        require(base.isHttps && base.username.isEmpty() && base.password.isEmpty() &&
+            base.query == null && base.fragment == null)
+        val key = apiKeyStore.openAiKey()
+        require(key.isNotBlank())
+        val url = base.newBuilder().addPathSegment("jobs").addQueryParameter("limit", limit.toString()).build()
+        val request = Request.Builder().url(url).header("Authorization", "Bearer $key").build()
+        jobsClient.newBuilder().callTimeout(20, TimeUnit.SECONDS).build().newCall(request).execute().use { response ->
+            if (!response.isSuccessful) throw UsageHttpException(response.code)
+            JSONObject(response.body?.string().orEmpty()).getJSONArray("jobs").also { jobs ->
+                for (i in 0 until jobs.length()) jobs.getJSONObject(i)
+            }
+        }
+    }
+
+    /** ملف الحساب وحالة الخدمات المهيأة؛ قراءة فقط ولا يرسل محتوى توليد. */
+    internal suspend fun gatewayAccount(): JSONObject = withContext(Dispatchers.IO) {
+        val base = apiKeyStore.openAiBaseUrl().trimEnd('/').toHttpUrl()
+        require(base.isHttps && base.username.isEmpty() && base.password.isEmpty() &&
+            base.query == null && base.fragment == null)
+        val key = apiKeyStore.openAiKey()
+        require(key.isNotBlank())
+        val request = Request.Builder()
+            .url(base.newBuilder().addPathSegment("account").build())
+            .header("Authorization", "Bearer $key").build()
+        jobsClient.newBuilder().callTimeout(20, TimeUnit.SECONDS).build().newCall(request).execute().use { response ->
+            if (!response.isSuccessful) throw UsageHttpException(response.code)
+            JSONObject(response.body?.string().orEmpty()).also { profile ->
+                require(profile.has("plan") && profile.has("requestsPerMinute") && profile.has("services"))
+            }
+        }
+    }
+
     /** سجل الاستهلاك لآخر 30 يوماً للحساب نفسه — قراءة فقط ولا يغيّر نتيجة التوليد. */
     internal suspend fun usageDays(): JSONArray = withContext(Dispatchers.IO) {
         val base = apiKeyStore.openAiBaseUrl().trimEnd('/').toHttpUrl()

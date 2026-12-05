@@ -13,12 +13,12 @@ export function createAccess(raw, legacyToken) {
       throw new Error('Invalid or duplicate gateway account');
     }
     ids.add(id);
-    accounts.set(hash, { key: `user:${id}`, limit: limits[plan], admin: false, window: -1, used: 0 });
+    accounts.set(hash, { key: `user:${id}`, id, plan, limit: limits[plan], admin: false, window: -1, used: 0 });
   }
   if (legacyToken && Buffer.byteLength(legacyToken) >= 32) {
     const hash = digest(legacyToken);
     if (accounts.has(hash)) throw new Error('Admin token must differ from account tokens');
-    accounts.set(hash, { key: "admin", limit: 30, admin: true, window: -1, used: 0 });
+    accounts.set(hash, { key: "admin", id: 'admin', plan: 'admin', limit: 30, admin: true, window: -1, used: 0 });
   }
   if (!accounts.size) throw new Error('Configure gateway credentials');
   return authorization => {

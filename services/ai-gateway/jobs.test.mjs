@@ -34,6 +34,15 @@ test('status reads only the owning account', async () => {
   assert.deepEqual(db.calls[0].params, ['j1', 'user:alice']);
 });
 
+test('recent jobs are account-scoped and bounded to at most fifty results', async () => {
+  const db = fakeDb([{ rows: [{ id: 'j1', status: 'done', result: { ok: true } }] }]);
+  const jobs = createJobs(null, { pool: db });
+  const rows = await jobs.recent('user:alice', 500);
+  assert.equal(rows[0].id, 'j1');
+  assert.ok(db.calls[0].sql.includes('WHERE account_key=$1 AND expires_at>now()'));
+  assert.deepEqual(db.calls[0].params, ['user:alice', 50]);
+});
+
 test('runOne returns false when no queued job is available', async () => {
   const db = fakeDb([
     { rows: [], rowCount: 0 }, // delete expired

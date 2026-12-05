@@ -14,6 +14,12 @@ export function createJobs(connectionString, { pool } = {}) {
       const { rows } = await db.query('SELECT id,status,result FROM gateway_jobs WHERE id=$1 AND account_key=$2 AND expires_at>now()', [id, account]);
       return rows[0];
     },
+    async recent(account, limit = 20) {
+      const boundedLimit = Math.max(1, Math.min(50, Number.isInteger(limit) ? limit : 20));
+      const { rows } = await db.query(`SELECT id,status,result,created_at FROM gateway_jobs
+        WHERE account_key=$1 AND expires_at>now() ORDER BY created_at DESC LIMIT $2`, [account, boundedLimit]);
+      return rows;
+    },
     async runOne(generate) {
       await db.query("DELETE FROM gateway_jobs WHERE expires_at <= now()");
       // A lost lease fails rather than automatically rebilling the same generation.

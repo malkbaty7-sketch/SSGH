@@ -23,6 +23,33 @@ async function client(t, options = {}) {
   };
 }
 
+test('account endpoint exposes only the authenticated account profile and enabled services', async t => {
+  const request = await client(t, { usage: {}, jobs: {}, story: {}, billing: {}, webSearch: async () => [] });
+  assert.equal((await request('GET', '/v1/account', null)).status, 401);
+  assert.deepEqual((await request('GET', '/v1/account', 'alice')).body, {
+    id: 'alice', plan: 'free', requestsPerMinute: 10, admin: false,
+    services: { generation: true, usage: true, jobs: true, storyIndex: true, billing: true, webSearch: true }
+  });
+  assert.deepEqual((await request('GET', '/v1/account', 'admin')).body, {
+    id: 'admin', plan: 'admin', requestsPerMinute: 30, admin: true,
+    services: { generation: true, usage: true, jobs: true, storyIndex: true, billing: true, webSearch: true }
+  });
+});
+
+test('job history endpoint is authenticated, bounded, and account-scoped', async t => {
+  const calls = [];
+  const jobs = {
+    async recent(account, limit) { calls.push({ account, limit }); return [{ id: 'job-1', status: 'done' }]; },
+    async status(account, id) { return { id, status: 'done' }; }
+  };
+  const request = await client(t, { jobs });
+  assert.equal((await request('GET', '/v1/jobs', null)).status, 401);
+  assert.deepEqual((await request('GET', '/v1/jobs?limit=5', 'alice')).body, { jobs: [{ id: 'job-1', status: 'done' }] });
+  assert.deepEqual(calls, [{ account: 'user:alice', limit: 5 }]);
+  assert.equal((await request('GET', '/v1/jobs?limit=51', 'alice')).status, 400);
+  assert.equal((await request('GET', '/v1/jobs?limit=2&owner=bob', 'alice')).status, 400);
+});
+
 test('search HTTP endpoint enforces authentication, input limits, quota, and disabled state', async t => {
   let calls = 0;
   let blocked = false;
