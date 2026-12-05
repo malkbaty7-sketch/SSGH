@@ -72,7 +72,8 @@ fun DashboardScreen(
     onImage: () -> Unit,
     onAbout: () -> Unit,
     onPromptHistory: () -> Unit,
-    onStoryBooks: () -> Unit
+    onStoryBooks: () -> Unit,
+    onCinematicStudio: () -> Unit = {}
 ) {
     var retry by remember { mutableStateOf(0) }
     val hubState by container.providerConnections.state.collectAsState()
@@ -162,6 +163,10 @@ fun DashboardScreen(
         OutlinedButton(onClick = onStoryBooks, modifier = Modifier.fillMaxWidth()) {
             Icon(Icons.Outlined.MenuBook, contentDescription = null)
             Text("مكتبة الكتب المحلية", Modifier.padding(start = 8.dp))
+        }
+        OutlinedButton(onClick = onCinematicStudio, modifier = Modifier.fillMaxWidth()) {
+            Icon(Icons.Outlined.AutoAwesome, contentDescription = null)
+            Text("استوديو الإنتاج السينمائي", Modifier.padding(start = 8.dp))
         }
 
         SectionCard("آخر النشاطات", icon = Icons.Outlined.History) {
