@@ -42,7 +42,7 @@ class CinematicProductionTest {
     @Test fun timelineMovePreservesSceneIdentityAndUpdatesOrder() {
         val first = CinematicScene("s1", 1, "الأول")
         val second = CinematicScene("s2", 2, "الثاني")
-        val document = CinematicDocument(title = "قصة", episodes = listOf(CinematicEpisode(1, "حلقة", scenes = listOf(first, second))))
+        val document = CinematicDocument(title = "قصة", sourceText = "فكرة", episodes = listOf(CinematicEpisode(1, "حلقة", scenes = listOf(first, second))))
         val moved = CinematicTimeline.moveScene(document, 1, 1, -1).episodes.single().scenes
         assertEquals(listOf("s2", "s1"), moved.map { it.id })
         assertEquals(listOf(1, 2), moved.map { it.number })
