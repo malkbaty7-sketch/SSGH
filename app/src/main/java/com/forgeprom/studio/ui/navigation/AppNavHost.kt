@@ -312,6 +312,7 @@ fun AppNavHost(container: AppContainer, onSignOut: () -> Unit = {}) {
                                 container = container,
                                 onBackup = { nav.navigate(Destinations.BACKUP) },
                                 onAbout = { nav.navigate(Destinations.ABOUT) },
+                                onOpenEditor = { promptId -> nav.navigate(Destinations.editor(promptId)) },
                                 onSignOut = onSignOut
                             )
                         }

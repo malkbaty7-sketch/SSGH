@@ -212,6 +212,17 @@ data class BackupDocument(
             require(projectsRaw.size <= BackupRules.MAX_PROJECTS) { "Too many projects" }
             require(promptsRaw.size <= BackupRules.MAX_PROMPTS) { "Too many prompts" }
             require(promptVersionsRaw.size <= BackupRules.MAX_PROMPT_VERSIONS) { "Too many prompt versions" }
+            fun uniqueIds(items: List<Any?>, field: String) {
+                val ids = items.mapIndexed { i, item ->
+                    item.objectField(field, i).longField("id", 0L)
+                }
+                require(ids.all { it > 0L } && ids.distinct().size == ids.size) {
+                    "Duplicate or invalid $field ids"
+                }
+            }
+            uniqueIds(projectsRaw, "projects")
+            uniqueIds(promptsRaw, "prompts")
+            uniqueIds(conversationsRaw, "conversations")
             val promptVersionIds = promptVersionsRaw.mapIndexed { i, item ->
                 item.objectField("promptVersions", i).longField("id", 0L)
             }

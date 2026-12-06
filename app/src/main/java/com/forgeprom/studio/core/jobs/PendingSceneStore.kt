@@ -36,6 +36,7 @@ class PendingSceneStore(context: Context) {
         ).apply()
         val request = OneTimeWorkRequestBuilder<SceneJobWorker>()
             .setInputData(workDataOf(SceneJobWorker.KEY_JOB to jobId, SceneJobWorker.KEY_PROMPT to promptId))
+            .addTag(WORK_TAG)
             .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
             .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
             .build()
@@ -76,6 +77,15 @@ class PendingSceneStore(context: Context) {
         prefs.edit().remove(resultKey(promptId)).apply()
     }
 
+    /** Cancels tracked scene work and deletes its local jobs and cached results. */
+    fun clearAll() {
+        prefs.all.keys.filter { it.startsWith(JOB_PREFIX) }
+            .map { it.removePrefix(JOB_PREFIX) }
+            .forEach { runCatching { WorkManager.getInstance(appContext).cancelUniqueWork(uniqueWork(it)) } }
+        runCatching { WorkManager.getInstance(appContext).cancelAllWorkByTag(WORK_TAG) }
+        check(prefs.edit().clear().commit()) { "Could not clear pending scene data" }
+    }
+
     private fun jobKey(jobId: String) = JOB_PREFIX + jobId
     private fun resultKey(promptId: Long) = RESULT_PREFIX + promptId
     private fun uniqueWork(jobId: String) = "scene-job-$jobId"
@@ -84,5 +94,6 @@ class PendingSceneStore(context: Context) {
         const val PREFS = "pending_scene_jobs"
         const val JOB_PREFIX = "job_"
         const val RESULT_PREFIX = "result_"
+        const val WORK_TAG = "scene-job-tracked"
     }
 }

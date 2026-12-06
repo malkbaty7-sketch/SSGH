@@ -1,14 +1,42 @@
 import { randomUUID } from 'node:crypto';
 import { Pool } from 'pg';
 
-export function createJobs(connectionString, { pool } = {}) {
+export class JobsQueueLimitError extends Error {
+  constructor() { super('Account pending job limit reached'); this.status = 429; }
+}
+
+export function createJobs(connectionString, { pool, maxActivePerAccount = 10 } = {}) {
+  if (!Number.isInteger(maxActivePerAccount) || maxActivePerAccount < 1 || maxActivePerAccount > 100) {
+    throw new TypeError('maxActivePerAccount must be an integer from 1 to 100');
+  }
   const db = pool ?? new Pool({ connectionString, max: 4, connectionTimeoutMillis: 2000, statement_timeout: 5000 });
   if (!pool) db.on('error', () => console.error('Job database connection failed'));
   return {
+    async ready() { await db.query('SELECT 1 FROM gateway_jobs LIMIT 0'); return true; },
     async enqueue(account, messages) {
+      const client = await db.connect();
       const id = randomUUID();
-      await db.query('INSERT INTO gateway_jobs(id,account_key,messages) VALUES ($1,$2,$3::jsonb)', [id, account, JSON.stringify(messages)]);
-      return id;
+      try {
+        await client.query('BEGIN');
+        await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [account]);
+        await client.query('DELETE FROM gateway_jobs WHERE expires_at <= now()');
+        const { rows } = await client.query(
+          "SELECT count(*)::int AS active FROM gateway_jobs WHERE account_key=$1 AND status IN ('queued','running') AND expires_at>now()",
+          [account]
+        );
+        if (Number(rows[0]?.active ?? 0) >= maxActivePerAccount) throw new JobsQueueLimitError();
+        await client.query(
+          'INSERT INTO gateway_jobs(id,account_key,messages) VALUES ($1,$2,$3::jsonb)',
+          [id, account, JSON.stringify(messages)]
+        );
+        await client.query('COMMIT');
+        return id;
+      } catch (error) {
+        await client.query('ROLLBACK').catch(() => {});
+        throw error;
+      } finally {
+        client.release();
+      }
     },
     async status(account, id) {
       const { rows } = await db.query('SELECT id,status,result FROM gateway_jobs WHERE id=$1 AND account_key=$2 AND expires_at>now()', [id, account]);

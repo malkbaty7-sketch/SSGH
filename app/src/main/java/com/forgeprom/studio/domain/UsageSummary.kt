@@ -6,19 +6,22 @@ data class UsageDay(
     val model: String,
     val requests: Long,
     val promptTokens: Long,
-    val completionTokens: Long
+    val completionTokens: Long,
+    val incompleteRequests: Long = 0
 )
 
 data class UsageTotals(
     val requests: Long = 0,
     val promptTokens: Long = 0,
-    val completionTokens: Long = 0
+    val completionTokens: Long = 0,
+    val incompleteRequests: Long = 0
 ) {
     val tokens: Long get() = promptTokens + completionTokens
     operator fun plus(other: UsageTotals) = UsageTotals(
         requests = requests + other.requests,
         promptTokens = promptTokens + other.promptTokens,
-        completionTokens = completionTokens + other.completionTokens
+        completionTokens = completionTokens + other.completionTokens,
+        incompleteRequests = incompleteRequests + other.incompleteRequests
     )
 }
 
@@ -36,7 +39,7 @@ object UsageSummary {
 
     fun totals(days: List<UsageDay>): UsageTotals =
         days.fold(UsageTotals()) { sum, day ->
-            sum + UsageTotals(day.requests, day.promptTokens, day.completionTokens)
+            sum + UsageTotals(day.requests, day.promptTokens, day.completionTokens, day.incompleteRequests)
         }
 
     /** إجمالي كل نموذج، مرتباً تنازلياً بعدد الطلبات ثم بالاسم. */

@@ -4,25 +4,51 @@ import { createJobs } from './jobs.mjs';
 
 function fakeDb(responses = []) {
   const calls = [];
-  return {
+  const db = {
     calls,
     async query(sql, params) {
       calls.push({ sql, params });
       const next = responses.length ? responses.shift() : { rows: [], rowCount: 0 };
       return typeof next === 'function' ? next(sql, params) : next;
-    }
+    },
+    async connect() { return { query: db.query.bind(db), release() {} }; }
   };
+  return db;
 }
 
-test('enqueue stores account-scoped job and returns id', async () => {
-  const db = fakeDb([{ rows: [], rowCount: 1 }]);
+test('enqueue stores account-scoped job under an account lock and commits', async () => {
+  const db = fakeDb([
+    { rows: [], rowCount: 0 },
+    { rows: [], rowCount: 0 },
+    { rows: [], rowCount: 0 },
+    { rows: [{ active: 0 }] },
+    { rows: [], rowCount: 1 },
+    { rows: [], rowCount: 0 }
+  ]);
   const jobs = createJobs(null, { pool: db });
   const id = await jobs.enqueue('user:alice', [{ role: 'user', content: 'hi' }]);
   assert.match(id, /^[a-f0-9-]{36}$/);
-  assert.equal(db.calls.length, 1);
-  assert.match(db.calls[0].sql, /INSERT INTO gateway_jobs/);
-  assert.equal(db.calls[0].params[1], 'user:alice');
-  assert.deepEqual(JSON.parse(db.calls[0].params[2]), [{ role: 'user', content: 'hi' }]);
+  assert.match(db.calls[1].sql, /pg_advisory_xact_lock/);
+  assert.match(db.calls[2].sql, /DELETE FROM gateway_jobs WHERE expires_at <= now\(\)/);
+  assert.match(db.calls[3].sql, /status IN \('queued','running'\)/);
+  assert.match(db.calls[4].sql, /INSERT INTO gateway_jobs/);
+  assert.equal(db.calls[4].params[1], 'user:alice');
+  assert.deepEqual(JSON.parse(db.calls[4].params[2]), [{ role: 'user', content: 'hi' }]);
+  assert.equal(db.calls[5].sql, 'COMMIT');
+});
+
+test('enqueue rejects work when an account already has the active-job cap', async () => {
+  const db = fakeDb([
+    { rows: [], rowCount: 0 },
+    { rows: [], rowCount: 0 },
+    { rows: [], rowCount: 0 },
+    { rows: [{ active: 10 }] },
+    { rows: [], rowCount: 0 }
+  ]);
+  const jobs = createJobs(null, { pool: db });
+  await assert.rejects(jobs.enqueue('user:alice', []), { status: 429 });
+  assert.equal(db.calls.some(({ sql }) => sql.startsWith('INSERT INTO gateway_jobs')), false);
+  assert.equal(db.calls.at(-1).sql, 'ROLLBACK');
 });
 
 test('status reads only the owning account', async () => {

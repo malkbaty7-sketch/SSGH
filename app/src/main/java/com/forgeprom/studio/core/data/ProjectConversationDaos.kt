@@ -17,6 +17,9 @@ interface ProjectConversationDao {
     @Query("SELECT * FROM project_conversations ORDER BY projectId, createdAt, id")
     suspend fun allOnce(): List<ProjectConversationEntity>
 
+    @Query("SELECT COUNT(*) FROM project_conversations")
+    suspend fun count(): Int
+
     @Insert
     suspend fun insert(conversation: ProjectConversationEntity): Long
 
@@ -50,4 +53,7 @@ interface ProjectMessageDao {
 
     @Query("SELECT * FROM project_messages ORDER BY conversationId, createdAt, id")
     suspend fun allOnce(): List<ProjectMessageEntity>
+
+    @Query("SELECT COUNT(*) FROM project_messages")
+    suspend fun count(): Int
 }

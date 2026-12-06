@@ -45,6 +45,38 @@ class BackupRepositoryTest {
     }
 
     @Test
+    fun malformedBackupIsRejectedBeforeAnyDatabaseChanges() = runBlocking(Dispatchers.IO) {
+        target.projectDao().insert(ProjectEntity(name = "محفوظ", createdAt = 1, updatedAt = 1))
+        val malformed = BackupDocument(
+            exportedAt = "now",
+            projects = listOf(BackupProject(id = 7, name = "مكرر"), BackupProject(id = 7, name = "مكرر آخر"))
+        ).toJson()
+        assertEquals(1, target.projectDao().count())
+        try {
+            BackupRepository(target).restoreJson(malformed)
+            throw AssertionError("Malformed backup should be rejected")
+        } catch (_: IllegalArgumentException) {
+            // Expected: parse validation precedes the Room restore transaction.
+        }
+        assertEquals("محفوظ", target.projectDao().allOnce().single().name)
+    }
+
+    @Test
+    fun restorePreviewCountsIdsThatWillBeSafelyRemapped() = runBlocking(Dispatchers.IO) {
+        target.projectDao().insert(ProjectEntity(name = "مشروع قائم", createdAt = 10, updatedAt = 10))
+        target.projectDao().insert(ProjectEntity(name = "مشروع مستورد", createdAt = 30, updatedAt = 30))
+        val json = BackupDocument(
+            exportedAt = "now",
+            projects = listOf(BackupProject(id = 1, name = "مشروع مستورد", createdAt = 20))
+        ).toJson()
+        val preview = BackupRepository(target).previewRestore(BackupDocument.fromJson(json), json)
+        assertEquals(1, preview.projectsToAdd)
+        assertEquals(1, preview.rowIdsRemapped)
+        assertEquals(1, preview.projectNameConflicts)
+        assertEquals(0, preview.projectsSkipped)
+    }
+
+    @Test
     fun exportAndRestoreRoundTripsBooksAndRemapsProjectAndPromptIds() = runBlocking(Dispatchers.IO) {
         val projectId = source.projectDao().insert(
             ProjectEntity(name = "مشروع", description = "وصف", createdAt = 10, updatedAt = 20)

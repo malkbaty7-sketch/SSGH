@@ -13,9 +13,13 @@ const takeQuota = DATABASE_URL
   ? (await import('./shared-quota.mjs')).createSharedQuota(DATABASE_URL)
   : consume;
 const jobs = DATABASE_URL && process.env.ENABLE_JOBS === '1'
-  ? (await import('./jobs.mjs')).createJobs(DATABASE_URL) : null;
+  ? (await import('./jobs.mjs')).createJobs(DATABASE_URL, {
+      maxActivePerAccount: Number(process.env.JOB_MAX_ACTIVE_PER_ACCOUNT ?? 10)
+    }) : null;
 const usageModule = DATABASE_URL && process.env.ENABLE_USAGE === '1' ? await import('./usage.mjs') : null;
-const usage = usageModule?.createUsage(DATABASE_URL);
+const usage = usageModule?.createUsage(DATABASE_URL, {
+  retentionDays: Number(process.env.USAGE_RETENTION_DAYS ?? 180)
+});
 const storyModule = DATABASE_URL && process.env.ENABLE_STORY_INDEX === '1' ? await import('./story.mjs') : null;
 const story = storyModule?.createStory(DATABASE_URL, OPENAI_API_KEY);
 const billingModule = process.env.ENABLE_BILLING === '1' ? await import('./billing.mjs') : null;
@@ -30,6 +34,14 @@ const readiness = [
 if (DATABASE_URL && typeof takeQuota.ready === 'function') {
   readiness.push({ name: 'quota_database', check: takeQuota.ready });
 }
+for (const [name, service] of [['jobs_database', jobs], ['usage_database', usage], ['story_database', story], ['billing_database', billing]]) {
+  if (service && typeof service.ready === 'function') readiness.push({ name, check: service.ready });
+}
+if (story) readiness.push({ name: 'story_embedding_config', check: () => Boolean(OPENAI_API_KEY) });
+if (billing) readiness.push({
+  name: 'billing_config',
+  check: () => Boolean(process.env.STRIPE_SECRET_KEY && process.env.STRIPE_CUSTOMERS)
+});
 
 const server = createGateway({
   authenticate, takeQuota, jobs, usage, story, storyModule, billing, webSearch,

@@ -31,14 +31,13 @@ import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
 import com.forgeprom.studio.core.AppContainer
 import com.forgeprom.studio.core.ai.BillingHttpException
+import com.forgeprom.studio.core.ai.GatewayInvoiceSnapshot
 import com.forgeprom.studio.core.ai.OpenAiCompatEngine
 import com.forgeprom.studio.ui.components.SectionCard
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
-import org.json.JSONArray
-import org.json.JSONObject
 import java.math.BigDecimal
 import java.text.NumberFormat
 import java.util.Currency
@@ -48,7 +47,7 @@ private sealed interface InvoiceState {
     data object Idle : InvoiceState
     data object Loading : InvoiceState
     data class Failed(val message: String) : InvoiceState
-    data class Loaded(val invoices: JSONArray) : InvoiceState
+    data class Loaded(val invoices: List<GatewayInvoiceSnapshot>) : InvoiceState
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -74,16 +73,18 @@ internal fun GatewayInvoices(container: AppContainer, cloudConsent: Boolean) {
                     state = InvoiceState.Failed("احفظ عنوان بوابة Forgeprom ورمز حسابك في قسم مفاتيح API، ثم أعد المحاولة.")
                     return@launch
                 }
-                state = InvoiceState.Loaded(engine.billingInvoices())
+                state = InvoiceState.Loaded(engine.gatewayInvoiceHistory())
             } catch (e: CancellationException) {
                 throw e
             } catch (e: BillingHttpException) {
+                val requestRef = e.requestId?.takeIf { it.matches(Regex("[A-Za-z0-9._-]{1,128}")) }
+                    ?.let { " مرجع الدعم: $it" }.orEmpty()
                 state = InvoiceState.Failed(when (e.status) {
                     401, 403 -> "لم تقبل البوابة رمز الحساب. تحقّق منه ثم أعد المحاولة."
                     404 -> "الفوترة غير متاحة على هذا العنوان. تحقّق من عنوان البوابة وتفعيل الفوترة."
                     429 -> "بلغت حد الطلبات. انتظر قليلًا ثم أعد المحاولة."
                     else -> "لم تتمكن البوابة من جلب الفواتير الآن. أعد المحاولة لاحقًا."
-                })
+                } + requestRef)
             } catch (_: IllegalArgumentException) {
                 state = InvoiceState.Failed("تحقّق من عنوان البوابة؛ يجب أن يبدأ بـ HTTPS، ومن وجود رمز حساب صالح.")
             } catch (_: Exception) {
@@ -117,8 +118,8 @@ internal fun GatewayInvoices(container: AppContainer, cloudConsent: Boolean) {
                 }
                 is InvoiceState.Failed -> Text(current.message, modifier = live, color = MaterialTheme.colorScheme.error)
                 is InvoiceState.Loaded -> Text(
-                    if (current.invoices.length() == 0) "لا توجد فواتير لهذا الحساب حاليًا."
-                    else "تم تحديث الفواتير: ${current.invoices.length()}", modifier = live
+                    if (current.invoices.isEmpty()) "لا توجد فواتير لهذا الحساب حاليًا."
+                    else "تم تحديث الفواتير: ${current.invoices.size}", modifier = live
                 )
             }
             OutlinedButton(enabled = cloudConsent && current != InvoiceState.Loading, onClick = { load() }) {
@@ -130,11 +131,10 @@ internal fun GatewayInvoices(container: AppContainer, cloudConsent: Boolean) {
                 })
             }
             linkError?.let { Text(it, modifier = live, color = MaterialTheme.colorScheme.error) }
-            if (current is InvoiceState.Loaded) for (i in 0 until current.invoices.length()) {
-                val invoice = current.invoices.getJSONObject(i)
-                val number = invoice.textOrNull("number") ?: invoice.textOrNull("id")
+            if (current is InvoiceState.Loaded) for ((i, invoice) in current.invoices.withIndex()) {
+                val number = invoice.number ?: invoice.id
                 val description = number ?: "${i + 1}"
-                val status = invoice.optString("status")
+                val status = invoice.status
                 val statusLabel = when (status) {
                     "open" -> "غير مدفوعة"
                     "paid" -> "مدفوعة"
@@ -146,13 +146,12 @@ internal fun GatewayInvoices(container: AppContainer, cloudConsent: Boolean) {
                 Text("فاتورة", Modifier.semantics { heading() }, style = MaterialTheme.typography.titleSmall)
                 Text(description, style = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Content))
                 Text("حالة الدفع: $statusLabel")
-                val amountField = if (status == "paid") "amountPaid" else "amountDue"
-                val amount = (invoice.opt(amountField) as? Number)?.toLong()
-                formatInvoiceAmount(amount, invoice.optString("currency"))?.let { value ->
+                val amount = if (status == "paid") invoice.amountPaidMinor else invoice.amountDueMinor
+                formatInvoiceAmount(amount, invoice.currency)?.let { value ->
                     Text(if (status == "paid") "المبلغ المدفوع: $value" else "مبلغ الفاتورة: $value")
                 }
-                val payment = if (status == "open") stripeInvoiceLink(invoice.textOrNull("paymentUrl")) else null
-                val pdf = stripeInvoiceLink(invoice.textOrNull("pdfUrl"))
+                val payment = if (status == "open") stripeInvoiceLink(invoice.paymentUrl) else null
+                val pdf = stripeInvoiceLink(invoice.pdfUrl)
                 if (payment != null || pdf != null) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (payment != null) OutlinedButton(
                         modifier = Modifier.semantics { contentDescription = "الدفع على Stripe للفاتورة $description" },
@@ -168,8 +167,6 @@ internal fun GatewayInvoices(container: AppContainer, cloudConsent: Boolean) {
         }
     }
 }
-
-private fun JSONObject.textOrNull(key: String): String? = (opt(key) as? String)?.takeIf { it.isNotBlank() }
 
 internal fun stripeInvoiceLink(raw: String?): HttpUrl? = raw?.toHttpUrlOrNull()?.takeIf { url ->
     url.isHttps && url.username.isEmpty() && url.password.isEmpty() && url.port == 443 &&

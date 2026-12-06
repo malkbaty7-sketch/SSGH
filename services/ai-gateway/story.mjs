@@ -36,6 +36,7 @@ export function createStory(connectionString, apiKey) {
     return embeddingVectors((await response.json()).data, input.length);
   }
   return {
+    async ready() { await db.query('SELECT 1 FROM gateway_story_chunks LIMIT 0'); return true; },
     async index(account, book, chapter, chunks) {
       const vectors = await embed(chunks);
       const client = await db.connect();

@@ -44,6 +44,17 @@ test('health is public and readiness reports only check names', async t => {
   assert.deepEqual(await ok.json(), { ready: true, checks: { provider: 'ok' } });
 });
 
+test('readiness bounds a stalled integration probe and does not expose its error', async t => {
+  const { base } = await start(t, {
+    readiness: [{ name: 'quota_database', check: () => new Promise(() => {}) }]
+  });
+  const started = Date.now();
+  const response = await fetch(`${base}/readyz`);
+  assert.equal(response.status, 503);
+  assert.deepEqual(await response.json(), { ready: false, checks: { quota_database: 'failed' } });
+  assert.ok(Date.now() - started < 4_000);
+});
+
 test('readiness without probes is ready and stays unauthenticated', async t => {
   const { base } = await start(t);
   const response = await fetch(`${base}/readyz`);

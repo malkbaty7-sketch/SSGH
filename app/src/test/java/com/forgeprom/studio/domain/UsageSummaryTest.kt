@@ -30,6 +30,17 @@ class UsageSummaryTest {
     }
 
     @Test
+    fun `totals expose missing usage frames separately from zero token counts`() {
+        val totals = UsageSummary.totals(listOf(
+            UsageDay("2026-11-20", "model-a", 3, 20, 10, incompleteRequests = 2),
+            UsageDay("2026-11-20", "model-b", 1, 0, 0, incompleteRequests = 1)
+        ))
+        assertEquals(4L, totals.requests)
+        assertEquals(3L, totals.incompleteRequests)
+        assertEquals(30L, totals.tokens)
+    }
+
+    @Test
     fun `totals of empty history are zero`() {
         val totals = UsageSummary.totals(emptyList())
         assertEquals(0L, totals.requests)

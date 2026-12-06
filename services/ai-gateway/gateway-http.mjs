@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { generate, generateStream } from './provider.mjs';
 import { BillingError } from './billing.mjs';
 import { webQuery } from './web-search.mjs';
-import { meteredGeneration, tokenCounts } from './usage.mjs';
+import { meteredGeneration } from './usage.mjs';
 
 const REQUEST_ID = /^[A-Za-z0-9._-]{1,128}$/;
 
@@ -41,7 +41,14 @@ export function createGateway({
       let ready = true;
       await Promise.all((Array.isArray(readiness) ? readiness : []).map(async probe => {
         let ok = false;
-        try { ok = (await probe.check()) === true; } catch { ok = false; }
+        let timeout;
+        try {
+          ok = await Promise.race([
+            Promise.resolve().then(() => probe.check()).then(value => value === true),
+            new Promise(resolve => { timeout = setTimeout(() => resolve(false), 2_500); })
+          ]);
+        } catch { ok = false; }
+        finally { clearTimeout(timeout); }
         checks[probe.name] = ok ? 'ok' : 'failed';
         if (!ok) ready = false;
       }));
@@ -199,7 +206,10 @@ export function createGateway({
         try {
           const id = await jobs.enqueue(account.key, messages.map(({ role, content }) => ({ role, content })));
           return send(res, 202, { id, status: 'queued' }, { Location: `/v1/jobs/${id}` });
-        } catch { return send(res, 503, { error: 'Job service unavailable' }); }
+        } catch (error) {
+          if (error?.status === 429) return send(res, 429, { error: 'Pending job limit reached' });
+          return send(res, 503, { error: 'Job service unavailable' });
+        }
       }
       metrics.accepted++;
       const start = Date.now();
@@ -223,7 +233,7 @@ export function createGateway({
           res.end();
           // Stream usage is recorded after the client got the full answer; a
           // missing/invalid usage frame must never break the response.
-          if (usage && tokenCounts(usageFrame)) {
+          if (usage) {
             try { await usage.record(account.key, openAiModel, usageFrame); }
             catch { console.error('Could not record streaming usage'); }
           }

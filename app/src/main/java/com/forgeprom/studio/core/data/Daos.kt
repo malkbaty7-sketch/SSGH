@@ -158,6 +158,9 @@ interface AnalysisDao {
 
     @Query("SELECT * FROM analyses ORDER BY projectId, createdAt DESC")
     suspend fun allOnce(): List<AnalysisEntity>
+
+    @Query("SELECT COUNT(*) FROM analyses")
+    suspend fun count(): Int
 }
 
 @Dao
@@ -197,6 +200,9 @@ interface EditorFileDao {
 
     @Query("SELECT * FROM editor_files ORDER BY projectId, updatedAt DESC")
     suspend fun allOnce(): List<EditorFileEntity>
+
+    @Query("SELECT COUNT(*) FROM editor_files")
+    suspend fun count(): Int
 }
 
 @Dao
@@ -212,6 +218,9 @@ interface ImageAnalysisDao {
 
     @Query("SELECT * FROM image_analyses ORDER BY projectId, createdAt DESC")
     suspend fun allOnce(): List<ImageAnalysisEntity>
+
+    @Query("SELECT COUNT(*) FROM image_analyses")
+    suspend fun count(): Int
 }
 
 @Dao

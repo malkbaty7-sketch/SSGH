@@ -171,6 +171,16 @@ class BackupCodecTest {
     }
 
     @Test
+    fun `rejects duplicate primary row ids before restore planning`() {
+        val duplicateProjects = sample().copy(projects = sample().projects + sample().projects.first())
+        val duplicatePrompts = sample().copy(prompts = sample().prompts + sample().prompts.first())
+        val duplicateConversations = sample().copy(conversations = sample().conversations + sample().conversations.first())
+        assertTrue(runCatching { BackupDocument.fromJson(duplicateProjects.toJson()) }.isFailure)
+        assertTrue(runCatching { BackupDocument.fromJson(duplicatePrompts.toJson()) }.isFailure)
+        assertTrue(runCatching { BackupDocument.fromJson(duplicateConversations.toJson()) }.isFailure)
+    }
+
+    @Test
     fun `missing arrays decode as empty`() {
         val minimal = SimpleJson.stringify(
             mapOf("format" to BackupRules.FORMAT, "version" to 1, "exportedAt" to "now")

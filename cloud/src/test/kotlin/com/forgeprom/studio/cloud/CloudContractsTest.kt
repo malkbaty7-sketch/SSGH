@@ -14,7 +14,9 @@ class CloudContractsTest {
         assertEquals(CloudConnectionState.LOCAL_ONLY, session.connection)
         assertEquals(null, session.account)
         assertTrue(DisabledQuotaGateway().checkAndConsume(QuotaRequest("generation")).getOrThrow().allowed)
-        assertTrue(NoRemoteSyncTransport().push(emptyList()).isSuccess)
+        val disabledSync = NoRemoteSyncTransport()
+        assertTrue(disabledSync.push(emptyList()).isFailure)
+        assertTrue(disabledSync.pull(null, 10).isFailure)
         assertFalse(LocalOnlyEntitlementProvider().entitlements.first().plan.isBlank())
     }
 }

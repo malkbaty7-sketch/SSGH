@@ -28,6 +28,8 @@ class GeminiEngine(private val apiKeyStore: ApiKeyStore) : AiEngine {
     private val client = OkHttpClient.Builder()
         .connectTimeout(20, TimeUnit.SECONDS)
         .readTimeout(90, TimeUnit.SECONDS)
+        // Avoid transparently replaying a paid generation POST after network ambiguity.
+        .retryOnConnectionFailure(false)
         .build()
 
     private val jsonMedia = "application/json; charset=utf-8".toMediaType()

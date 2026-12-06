@@ -22,18 +22,24 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.forgeprom.studio.core.AppContainer
+import com.forgeprom.studio.core.ai.GatewayAccountProfile
+import com.forgeprom.studio.core.ai.GatewayJobSnapshot
 import com.forgeprom.studio.core.ai.OpenAiCompatEngine
+import com.forgeprom.studio.core.jobs.GatewayJobResultImporter
 import com.forgeprom.studio.core.ai.UsageHttpException
 import com.forgeprom.studio.domain.UsageDay
 import com.forgeprom.studio.domain.UsageSummary
 import com.forgeprom.studio.ui.components.SectionCard
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import org.json.JSONArray
+import kotlinx.coroutines.withContext
 import java.text.NumberFormat
 import java.util.Locale
 
-private data class GatewayJobItem(val id: String, val status: String, val createdAt: String, val result: String)
+private fun requestReference(error: UsageHttpException): String = error.requestId
+    ?.takeIf { it.matches(Regex("[A-Za-z0-9._-]{1,128}")) }
+    ?.let { " مرجع الدعم: $it" }.orEmpty()
 
 private fun rateLimitMessage(error: UsageHttpException): String = error.retryAfterSeconds?.let {
     "بلغت حد الطلبات. أعد المحاولة بعد $it ثانية."
@@ -51,14 +57,14 @@ private sealed interface JobsState {
     data object Idle : JobsState
     data object Loading : JobsState
     data class Failed(val message: String) : JobsState
-    data class Loaded(val jobs: List<GatewayJobItem>) : JobsState
+    data class Loaded(val jobs: List<GatewayJobSnapshot>) : JobsState
 }
 
 private sealed interface AccountState {
     data object Idle : AccountState
     data object Loading : AccountState
     data class Failed(val message: String) : AccountState
-    data class Loaded(val plan: String, val limit: Int, val services: List<String>) : AccountState
+    data class Loaded(val profile: GatewayAccountProfile) : AccountState
 }
 
 private sealed interface UsageState {
@@ -73,11 +79,33 @@ private sealed interface UsageState {
  * سجل مراقبة لا فوترة، ويُقرأ فقط بعد الموافقة السحابية.
  */
 @Composable
-internal fun GatewayUsage(container: AppContainer, cloudConsent: Boolean) {
+internal fun GatewayUsage(container: AppContainer, cloudConsent: Boolean, onOpenEditor: (Long) -> Unit) {
     val scope = rememberCoroutineScope()
     var state by remember { mutableStateOf<UsageState>(UsageState.Idle) }
     var accountState by remember { mutableStateOf<AccountState>(AccountState.Idle) }
     var jobsState by remember { mutableStateOf<JobsState>(JobsState.Idle) }
+    var importingJobId by remember { mutableStateOf<String?>(null) }
+    var jobImportError by remember { mutableStateOf<String?>(null) }
+
+    fun openJobResultInEditor(job: GatewayJobSnapshot) {
+        if (job.resultContent.isBlank() || importingJobId != null) return
+        importingJobId = job.id
+        jobImportError = null
+        scope.launch {
+            try {
+                val promptId = withContext(Dispatchers.IO) {
+                    GatewayJobResultImporter.saveToEditor(container.db, job.id, job.resultContent)
+                }
+                onOpenEditor(promptId)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                jobImportError = "تعذّر حفظ نتيجة المهمة محلياً. أعد المحاولة."
+            } finally {
+                importingJobId = null
+            }
+        }
+    }
 
     fun loadJobs() {
         jobsState = JobsState.Loading
@@ -93,19 +121,7 @@ internal fun GatewayUsage(container: AppContainer, cloudConsent: Boolean) {
                     jobsState = JobsState.Failed("اضبط عنوان البوابة ورمز الحساب أولاً.")
                     return@launch
                 }
-                val raw = engine.gatewayJobs()
-                jobsState = JobsState.Loaded(buildList {
-                    for (i in 0 until raw.length()) {
-                        val row = raw.optJSONObject(i) ?: continue
-                        val result = row.optJSONObject("result")
-                            ?.optJSONArray("choices")?.optJSONObject(0)
-                            ?.optJSONObject("message")?.optString("content").orEmpty()
-                        add(GatewayJobItem(
-                            row.optString("id"), row.optString("status"),
-                            row.optString("created_at"), result.take(4000)
-                        ))
-                    }
-                })
+                jobsState = JobsState.Loaded(engine.gatewayJobHistory())
             } catch (e: CancellationException) {
                 throw e
             } catch (e: UsageHttpException) {
@@ -114,7 +130,7 @@ internal fun GatewayUsage(container: AppContainer, cloudConsent: Boolean) {
                     404 -> "سجل المهام غير مفعّل على هذه البوابة."
                     429 -> rateLimitMessage(e)
                     else -> "تعذّر جلب المهام الآن."
-                })
+                } + requestReference(e))
             } catch (_: Exception) {
                 jobsState = JobsState.Failed("تعذّر جلب المهام. تحقّق من إعداد البوابة والاتصال.")
             }
@@ -135,16 +151,7 @@ internal fun GatewayUsage(container: AppContainer, cloudConsent: Boolean) {
                     accountState = AccountState.Failed("اضبط عنوان البوابة ورمز الحساب أولاً.")
                     return@launch
                 }
-                val profile = engine.gatewayAccount()
-                val services = profile.getJSONObject("services")
-                val enabled = listOf(
-                    "التوليد" to "generation", "الاستهلاك" to "usage", "المهام" to "jobs",
-                    "فهرسة القصة" to "storyIndex", "الفواتير" to "billing", "البحث" to "webSearch"
-                ).filter { (_, key) -> services.optBoolean(key) }.map { it.first }
-                accountState = AccountState.Loaded(
-                    profile.optString("plan", "غير معروف"),
-                    profile.optInt("requestsPerMinute", 0), enabled
-                )
+                accountState = AccountState.Loaded(engine.gatewayAccountProfile())
             } catch (e: CancellationException) {
                 throw e
             } catch (e: UsageHttpException) {
@@ -153,7 +160,7 @@ internal fun GatewayUsage(container: AppContainer, cloudConsent: Boolean) {
                     404 -> "هذه البوابة لا تدعم ملف الحساب بعد."
                     429 -> rateLimitMessage(e)
                     else -> "تعذّر جلب ملف الحساب الآن."
-                })
+                } + requestReference(e))
             } catch (_: Exception) {
                 accountState = AccountState.Failed("تعذّر قراءة ملف الحساب. تحقّق من إعداد البوابة والاتصال.")
             }
@@ -174,7 +181,9 @@ internal fun GatewayUsage(container: AppContainer, cloudConsent: Boolean) {
                     state = UsageState.Failed("احفظ عنوان بوابة Forgeprom ورمز حسابك في قسم مفاتيح API، ثم أعد المحاولة.")
                     return@launch
                 }
-                state = UsageState.Loaded(parseDays(engine.usageDays()))
+                state = UsageState.Loaded(engine.gatewayUsageHistory().map { row ->
+                    UsageDay(row.day, row.model, row.requests, row.promptTokens, row.completionTokens, row.incompleteRequests)
+                })
             } catch (e: CancellationException) {
                 throw e
             } catch (e: UsageHttpException) {
@@ -183,7 +192,7 @@ internal fun GatewayUsage(container: AppContainer, cloudConsent: Boolean) {
                     404 -> "سجل الاستهلاك غير مُفعّل على هذه البوابة. اطلب من مشغّلها تفعيل ENABLE_USAGE."
                     429 -> rateLimitMessage(e)
                     else -> "لم تتمكن البوابة من جلب الاستهلاك الآن. أعد المحاولة لاحقاً."
-                })
+                } + requestReference(e))
             } catch (_: IllegalArgumentException) {
                 state = UsageState.Failed("تحقّق من عنوان البوابة؛ يجب أن يبدأ بـ HTTPS، ومن وجود رمز حساب صالح.")
             } catch (_: Exception) {
@@ -204,8 +213,12 @@ internal fun GatewayUsage(container: AppContainer, cloudConsent: Boolean) {
             AccountState.Loading -> LinearProgressIndicator(Modifier.fillMaxWidth())
             is AccountState.Failed -> Text(account.message, color = MaterialTheme.colorScheme.error)
             is AccountState.Loaded -> {
-                Text("الباقة: ${account.plan} · الحد المعلن: ${account.limit} طلباً/دقيقة")
-                Text("الخدمات المفعّلة: ${account.services.joinToString().ifBlank { "لا توجد خدمات اختيارية" }}")
+                val labels = mapOf(
+                    "generation" to "التوليد", "usage" to "الاستهلاك", "jobs" to "المهام",
+                    "storyIndex" to "فهرسة القصة", "billing" to "الفواتير", "webSearch" to "البحث"
+                )
+                Text("الباقة: ${account.profile.plan} · الحد المعلن: ${account.profile.requestsPerMinute} طلباً/دقيقة")
+                Text("الخدمات المفعّلة: ${account.profile.enabledServices.mapNotNull(labels::get).joinToString().ifBlank { "لا توجد خدمات اختيارية" }}")
             }
         }
         OutlinedButton(
@@ -231,11 +244,19 @@ internal fun GatewayUsage(container: AppContainer, cloudConsent: Boolean) {
                 jobs.jobs.forEach { job ->
                     SectionCard("${jobStatusLabel(job.status)} · ${job.id.take(8)}") {
                         if (job.createdAt.isNotBlank()) Text("وقت الإنشاء: ${job.createdAt}", style = MaterialTheme.typography.bodySmall)
-                        if (job.result.isNotBlank()) {
-                            Text(job.result, style = MaterialTheme.typography.bodySmall)
+                        if (job.resultContent.isNotBlank()) {
+                            if (job.resultTruncated) Text(
+                                "النتيجة أطول من المعاينة؛ سيُحفظ أول ٤٠٠٠ حرف فقط في المحرر.",
+                                color = MaterialTheme.colorScheme.error,
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                            Text(job.resultContent, style = MaterialTheme.typography.bodySmall)
                             val clipboard = LocalClipboardManager.current
-                            OutlinedButton(onClick = { clipboard.setText(AnnotatedString(job.result)) }) {
+                            OutlinedButton(onClick = { clipboard.setText(AnnotatedString(job.resultContent)) }) {
                                 Text("نسخ النتيجة")
+                            }
+                            OutlinedButton(enabled = importingJobId == null, onClick = { openJobResultInEditor(job) }) {
+                                Text(if (importingJobId == job.id) "جارٍ الحفظ محلياً…" else "حفظ وفتح في المحرر")
                             }
                         } else if (job.status == "failed") {
                             Text("لم تُرجع المهمة نتيجة قابلة للاستعادة.", color = MaterialTheme.colorScheme.error)
@@ -244,6 +265,7 @@ internal fun GatewayUsage(container: AppContainer, cloudConsent: Boolean) {
                 }
             }
         }
+        jobImportError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         OutlinedButton(
             enabled = cloudConsent && jobsState != JobsState.Loading,
             onClick = ::loadJobs
@@ -302,6 +324,13 @@ private fun UsageBody(days: List<UsageDay>) {
         modifier = live,
         style = MaterialTheme.typography.bodyMedium
     )
+    if (totals.incompleteRequests > 0) {
+        Text(
+            "بيانات غير مكتملة: لا تتوفر أعداد الرموز لـ" + numbers.format(totals.incompleteRequests) + " طلباً.",
+            color = MaterialTheme.colorScheme.error,
+            style = MaterialTheme.typography.bodySmall
+        )
+    }
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         UsageSummary.byModel(days).take(4).forEach { (model, modelTotals) ->
             Text(
@@ -311,21 +340,5 @@ private fun UsageBody(days: List<UsageDay>) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
-    }
-}
-
-private fun parseDays(raw: JSONArray): List<UsageDay> = buildList {
-    for (i in 0 until raw.length()) {
-        val row = raw.optJSONObject(i) ?: continue
-        val day = row.optString("day").takeIf { it.isNotBlank() } ?: continue
-        add(
-            UsageDay(
-                day = day,
-                model = row.optString("model").ifBlank { "غير معروف" },
-                requests = UsageSummary.count(row.opt("requests")),
-                promptTokens = UsageSummary.count(row.opt("prompt_tokens")),
-                completionTokens = UsageSummary.count(row.opt("completion_tokens"))
-            )
-        )
     }
 }

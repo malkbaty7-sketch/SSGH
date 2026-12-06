@@ -49,6 +49,7 @@ export function createBilling(database, secret, rawCustomers, { pool, fetcher = 
     return response.json();
   }
   return {
+    async ready() { await db.query('SELECT 1 FROM gateway_invoice_requests LIMIT 0'); return true; },
     async list(accountKey) {
       const customer = customers.get(accountKey);
       if (!customer) return [];

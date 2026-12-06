@@ -27,7 +27,9 @@ data class RestorePreview(
     val attachmentsToAdd: Int,
     val booksToAdd: Int,
     val projectsSkipped: Int,
-    val booksSkipped: Int
+    val booksSkipped: Int,
+    val rowIdsRemapped: Int,
+    val projectNameConflicts: Int
 )
 
 data class RestoreReport(
@@ -86,25 +88,40 @@ class BackupRepository(private val db: ForgepromDatabase) {
         }
 
     suspend fun previewRestore(document: BackupDocument, rawJson: String): RestorePreview = withContext(Dispatchers.IO) {
-        val existingByKey = db.projectDao().allOnce().associateBy { projectKey(it.name, it.createdAt) }
-        val existingBookIds = db.storyBookDao().allBooksOnce().mapTo(HashSet()) { it.id }
-        val plan = BackupImportPlan.from(
-            document = document,
-            existingBook = { it in existingBookIds },
-            existingProject = { project -> existingByKey[projectKey(project.name, project.createdAt)]?.id }
-        )
-        RestorePreview(
-            sourceVersion = document.sourceVersion,
-            exportedAt = document.exportedAt,
-            fileBytes = SimpleJson.utf8Length(rawJson),
-            projectsToAdd = plan.projectsToInsert.size,
-            promptsToAdd = plan.promptsToInsert.size,
-            promptVersionsToAdd = plan.promptVersionsToInsert.size,
-            attachmentsToAdd = plan.attachmentsToInsert,
-            booksToAdd = plan.booksToInsert.size,
-            projectsSkipped = plan.projectsSkipped,
-            booksSkipped = plan.booksSkipped
-        )
+        db.withTransaction {
+            val existingProjects = db.projectDao().allOnce()
+            val existingByKey = existingProjects.associateBy { projectKey(it.name, it.createdAt) }
+            val existingBookIds = db.storyBookDao().allBooksOnce().mapTo(HashSet()) { it.id }
+            val existingProjectIds = existingProjects.mapTo(HashSet()) { it.id }
+            val existingPromptIds = db.promptDao().allOnce().mapTo(HashSet()) { it.id }
+            val existingConversationIds = db.projectConversationDao().allOnce().mapTo(HashSet()) { it.id }
+            val plan = BackupImportPlan.from(
+                document = document,
+                existingBook = { it in existingBookIds },
+                existingProject = { project -> existingByKey[projectKey(project.name, project.createdAt)]?.id }
+            )
+            RestorePreview(
+                sourceVersion = document.sourceVersion,
+                exportedAt = document.exportedAt,
+                fileBytes = SimpleJson.utf8Length(rawJson),
+                projectsToAdd = plan.projectsToInsert.size,
+                promptsToAdd = plan.promptsToInsert.size,
+                promptVersionsToAdd = plan.promptVersionsToInsert.size,
+                attachmentsToAdd = plan.attachmentsToInsert,
+                booksToAdd = plan.booksToInsert.size,
+                projectsSkipped = plan.projectsSkipped,
+                booksSkipped = plan.booksSkipped,
+                rowIdsRemapped = plan.projectsToInsert.count { it.id in existingProjectIds } +
+                    plan.promptsToInsert.count { it.id in existingPromptIds } +
+                    plan.conversationsToInsert.count { it.id in existingConversationIds },
+                projectNameConflicts = plan.projectsToInsert.count { imported ->
+                    val normalized = ArabicSearch.normalize(imported.name).trim()
+                    normalized.isNotEmpty() && existingProjects.any {
+                        ArabicSearch.normalize(it.name).trim() == normalized
+                    }
+                }
+            )
+        }
     }
 
     suspend fun restoreJson(text: String): RestoreReport = withContext(Dispatchers.IO) {

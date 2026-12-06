@@ -19,8 +19,46 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.util.concurrent.TimeUnit
 
-internal class BillingHttpException(val status: Int) : java.io.IOException()
-internal class UsageHttpException(val status: Int, val retryAfterSeconds: Int? = null) : java.io.IOException()
+internal class BillingHttpException(val status: Int, val requestId: String? = null) : java.io.IOException()
+internal data class GatewayAccountProfile(
+    val plan: String,
+    val requestsPerMinute: Int,
+    val enabledServices: Set<String>
+)
+
+internal data class GatewayJobSnapshot(
+    val id: String,
+    val status: String,
+    val createdAt: String,
+    val resultContent: String,
+    val resultTruncated: Boolean
+)
+
+internal data class GatewayUsageSnapshot(
+    val day: String,
+    val model: String,
+    val requests: Long,
+    val promptTokens: Long,
+    val completionTokens: Long,
+    val incompleteRequests: Long
+)
+
+internal data class GatewayInvoiceSnapshot(
+    val id: String?,
+    val number: String?,
+    val status: String,
+    val currency: String,
+    val amountDueMinor: Long?,
+    val amountPaidMinor: Long?,
+    val paymentUrl: String?,
+    val pdfUrl: String?
+)
+
+internal class UsageHttpException(
+    val status: Int,
+    val retryAfterSeconds: Int? = null,
+    val requestId: String? = null
+) : java.io.IOException()
 
 /**
  * R5 — محرك متوافق مع OpenAI (متعدد المزودين: OpenAI، Groq، Together، إلخ)
@@ -37,6 +75,8 @@ class OpenAiCompatEngine(
     private val client = OkHttpClient.Builder()
         .connectTimeout(20, TimeUnit.SECONDS)
         .readTimeout(120, TimeUnit.SECONDS)
+        // Do not transparently replay a paid POST after an ambiguous network failure.
+        .retryOnConnectionFailure(false)
         .build()
 
     private val jobsClient = client.newBuilder()
@@ -250,9 +290,28 @@ class OpenAiCompatEngine(
             .url(base.newBuilder().addPathSegment("billing").addPathSegment("invoices").build())
             .header("Authorization", "Bearer $key").build()
         jobsClient.newBuilder().callTimeout(20, TimeUnit.SECONDS).build().newCall(request).execute().use { response ->
-            if (!response.isSuccessful) throw BillingHttpException(response.code)
+            if (!response.isSuccessful) throw BillingHttpException(response.code, response.header("X-Request-Id"))
             JSONObject(response.body?.string().orEmpty()).getJSONArray("invoices").also { invoices ->
                 for (i in 0 until invoices.length()) invoices.getJSONObject(i)
+            }
+        }
+    }
+
+    internal suspend fun gatewayInvoiceHistory(): List<GatewayInvoiceSnapshot> {
+        val raw = billingInvoices()
+        return buildList {
+            for (i in 0 until raw.length()) {
+                val row = raw.optJSONObject(i) ?: continue
+                add(GatewayInvoiceSnapshot(
+                    id = row.optString("id").takeIf { it.isNotBlank() },
+                    number = row.optString("number").takeIf { it.isNotBlank() },
+                    status = row.optString("status"),
+                    currency = row.optString("currency"),
+                    amountDueMinor = (row.opt("amountDue") as? Number)?.toLong(),
+                    amountPaidMinor = (row.opt("amountPaid") as? Number)?.toLong(),
+                    paymentUrl = row.optString("paymentUrl").takeIf { it.isNotBlank() },
+                    pdfUrl = row.optString("pdfUrl").takeIf { it.isNotBlank() }
+                ))
             }
         }
     }
@@ -268,9 +327,28 @@ class OpenAiCompatEngine(
         val url = base.newBuilder().addPathSegment("jobs").addQueryParameter("limit", limit.toString()).build()
         val request = Request.Builder().url(url).header("Authorization", "Bearer $key").build()
         jobsClient.newBuilder().callTimeout(20, TimeUnit.SECONDS).build().newCall(request).execute().use { response ->
-            if (!response.isSuccessful) throw UsageHttpException(response.code, response.header("Retry-After")?.toLongOrNull()?.coerceIn(1, 3600)?.toInt())
+            if (!response.isSuccessful) throw UsageHttpException(response.code, response.header("Retry-After")?.toLongOrNull()?.coerceIn(1, 3600)?.toInt(), response.header("X-Request-Id"))
             JSONObject(response.body?.string().orEmpty()).getJSONArray("jobs").also { jobs ->
                 for (i in 0 until jobs.length()) jobs.getJSONObject(i)
+            }
+        }
+    }
+
+    internal suspend fun gatewayJobHistory(limit: Int = 20): List<GatewayJobSnapshot> {
+        val raw = gatewayJobs(limit)
+        return buildList {
+            for (i in 0 until raw.length()) {
+                val row = raw.optJSONObject(i) ?: continue
+                val result = row.optJSONObject("result")
+                    ?.optJSONArray("choices")?.optJSONObject(0)
+                    ?.optJSONObject("message")?.optString("content").orEmpty()
+                add(GatewayJobSnapshot(
+                    id = row.optString("id"),
+                    status = row.optString("status"),
+                    createdAt = row.optString("created_at"),
+                    resultContent = result.take(4_000),
+                    resultTruncated = result.length > 4_000
+                ))
             }
         }
     }
@@ -286,11 +364,22 @@ class OpenAiCompatEngine(
             .url(base.newBuilder().addPathSegment("account").build())
             .header("Authorization", "Bearer $key").build()
         jobsClient.newBuilder().callTimeout(20, TimeUnit.SECONDS).build().newCall(request).execute().use { response ->
-            if (!response.isSuccessful) throw UsageHttpException(response.code, response.header("Retry-After")?.toLongOrNull()?.coerceIn(1, 3600)?.toInt())
+            if (!response.isSuccessful) throw UsageHttpException(response.code, response.header("Retry-After")?.toLongOrNull()?.coerceIn(1, 3600)?.toInt(), response.header("X-Request-Id"))
             JSONObject(response.body?.string().orEmpty()).also { profile ->
                 require(profile.has("plan") && profile.has("requestsPerMinute") && profile.has("services"))
             }
         }
+    }
+
+    internal suspend fun gatewayAccountProfile(): GatewayAccountProfile {
+        val profile = gatewayAccount()
+        val services = profile.getJSONObject("services")
+        val known = setOf("generation", "usage", "jobs", "storyIndex", "billing", "webSearch")
+        return GatewayAccountProfile(
+            plan = profile.optString("plan", "غير معروف").take(100),
+            requestsPerMinute = profile.optInt("requestsPerMinute", 0).coerceAtLeast(0),
+            enabledServices = known.filterTo(linkedSetOf()) { services.optBoolean(it) }
+        )
     }
 
     /** سجل الاستهلاك لآخر 30 يوماً للحساب نفسه — قراءة فقط ولا يغيّر نتيجة التوليد. */
@@ -304,9 +393,32 @@ class OpenAiCompatEngine(
             .url(base.newBuilder().addPathSegment("usage").build())
             .header("Authorization", "Bearer $key").build()
         jobsClient.newBuilder().callTimeout(20, TimeUnit.SECONDS).build().newCall(request).execute().use { response ->
-            if (!response.isSuccessful) throw UsageHttpException(response.code, response.header("Retry-After")?.toLongOrNull()?.coerceIn(1, 3600)?.toInt())
+            if (!response.isSuccessful) throw UsageHttpException(response.code, response.header("Retry-After")?.toLongOrNull()?.coerceIn(1, 3600)?.toInt(), response.header("X-Request-Id"))
             JSONObject(response.body?.string().orEmpty()).getJSONArray("days").also { days ->
                 for (i in 0 until days.length()) days.getJSONObject(i)
+            }
+        }
+    }
+
+    internal suspend fun gatewayUsageHistory(): List<GatewayUsageSnapshot> {
+        val raw = usageDays()
+        fun count(value: Any?): Long = when (value) {
+            is Number -> value.toLong().coerceAtLeast(0)
+            is String -> value.trim().toLongOrNull()?.coerceAtLeast(0) ?: 0
+            else -> 0
+        }
+        return buildList {
+            for (i in 0 until raw.length()) {
+                val row = raw.optJSONObject(i) ?: continue
+                val day = row.optString("day").takeIf { it.isNotBlank() } ?: continue
+                add(GatewayUsageSnapshot(
+                    day = day,
+                    model = row.optString("model").ifBlank { "غير معروف" }.take(200),
+                    requests = count(row.opt("requests")),
+                    promptTokens = count(row.opt("prompt_tokens")),
+                    completionTokens = count(row.opt("completion_tokens")),
+                    incompleteRequests = count(row.opt("incomplete_requests"))
+                ))
             }
         }
     }

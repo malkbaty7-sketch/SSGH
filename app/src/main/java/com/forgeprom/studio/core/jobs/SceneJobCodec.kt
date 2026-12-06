@@ -28,6 +28,9 @@ object SceneJobCodec {
     const val MAX_CONTENT_CHARS = 100_000
     private val UUID = Regex("[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}")
 
+    fun isExpired(job: QueuedSceneJob, now: Long, maxAgeMs: Long): Boolean =
+        maxAgeMs <= 0 || now < job.savedAt || now - job.savedAt >= maxAgeMs
+
     fun encodeJob(job: QueuedSceneJob): String = SimpleJson.stringify(
         linkedMapOf<String, Any?>(
             "jobId" to job.jobId,

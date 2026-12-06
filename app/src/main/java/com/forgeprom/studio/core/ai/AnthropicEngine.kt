@@ -27,7 +27,9 @@ class AnthropicEngine(private val apiKeyStore: ApiKeyStore) : AiEngine {
 
     private val client = OkHttpClient.Builder()
         .connectTimeout(20, TimeUnit.SECONDS)
+        // Avoid transparently replaying a paid generation POST after network ambiguity.
         .readTimeout(120, TimeUnit.SECONDS)
+        .retryOnConnectionFailure(false)
         .build()
     private val jsonMedia = "application/json; charset=utf-8".toMediaType()
 

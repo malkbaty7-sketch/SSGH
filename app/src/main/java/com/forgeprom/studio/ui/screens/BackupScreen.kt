@@ -210,6 +210,8 @@ fun BackupScreen(container: AppContainer) {
                         append(preview.booksToAdd).append(" كتاب.")
                         append("\nسيُتخطّى: ").append(preview.projectsSkipped).append(" مشروعاً موجوداً")
                         append(" و").append(preview.booksSkipped).append(" كتاباً موجوداً.")
+                        append("\nأسماء مشاريع متشابهة بتواريخ إنشاء مختلفة: ").append(preview.projectNameConflicts).append("؛ ستبقى العناصر منفصلة.")
+                        append("\nستُعاد مواءمة ").append(preview.rowIdsRemapped).append(" معرّفاً داخلياً متعارضاً دون الكتابة فوق البيانات الحالية.")
                         append("\nلن تُحذف أي بيانات حالية. هل تريد المتابعة؟")
                     }
                 )

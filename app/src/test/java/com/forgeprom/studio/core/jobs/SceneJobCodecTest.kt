@@ -10,6 +10,15 @@ class SceneJobCodecTest {
     private val jobId = "7da74cd1-ead8-4a35-85b9-72c1b749d6b3"
 
     @Test
+    fun `job expiry is bounded and rejects future timestamps`() {
+        val job = QueuedSceneJob(jobId, 42L, "مشهد المطر", 1_000L)
+        assertEquals(false, SceneJobCodec.isExpired(job, 1_999L, 1_000L))
+        assertEquals(true, SceneJobCodec.isExpired(job, 2_000L, 1_000L))
+        assertEquals(true, SceneJobCodec.isExpired(job, 900L, 1_000L))
+        assertEquals(true, SceneJobCodec.isExpired(job, 1_100L, 0L))
+    }
+
+    @Test
     fun `job round trip keeps identity and prompt`() {
         val job = QueuedSceneJob(jobId, 42L, "مشهد المطر", 1_700_000_000_000L)
         assertEquals(job, SceneJobCodec.decodeJob(SceneJobCodec.encodeJob(job)))

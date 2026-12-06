@@ -40,6 +40,9 @@ class SceneJobWorker(
         if (promptId <= 0 || promptId != job.promptId) {
             return@withContext failTerminal(store, jobId, job.promptId)
         }
+        if (SceneJobCodec.isExpired(job, System.currentTimeMillis(), MAX_JOB_AGE_MS)) {
+            return@withContext failTerminal(store, jobId, promptId)
+        }
 
         val keys = ApiKeyStore(applicationContext)
         val base = runCatching { keys.openAiBaseUrl().trimEnd('/').toHttpUrl() }.getOrNull()
@@ -69,6 +72,7 @@ class SceneJobWorker(
                 val data = JSONObject(response.body?.string().orEmpty())
                 when (data.optString("status")) {
                     "done" -> {
+                        if (store.job(jobId) == null) return@withContext Result.success()
                         val content = extractContent(data)
                         if (content.isBlank()) {
                             failTerminal(store, jobId, promptId)
@@ -120,5 +124,6 @@ class SceneJobWorker(
         const val KEY_JOB = "job_id"
         const val KEY_PROMPT = "prompt_id"
         const val MAX_ATTEMPTS = 20
+        const val MAX_JOB_AGE_MS = 24L * 60 * 60 * 1000
     }
 }

@@ -109,7 +109,10 @@ class DisabledQuotaGateway : QuotaGateway {
 }
 
 class NoRemoteSyncTransport : SyncTransport {
-    override suspend fun push(changes: List<SyncChange>): Result<Unit> = Result.success(Unit)
-    override suspend fun pull(cursor: SyncCursor?, limit: Int): Result<SyncPage> =
-        Result.success(SyncPage(emptyList(), cursor))
+    private fun unavailable() = Result.failure<Nothing>(
+        UnsupportedOperationException("Remote sync is not configured; data remains on this device")
+    )
+
+    override suspend fun push(changes: List<SyncChange>): Result<Unit> = unavailable()
+    override suspend fun pull(cursor: SyncCursor?, limit: Int): Result<SyncPage> = unavailable()
 }

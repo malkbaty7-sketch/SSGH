@@ -18,7 +18,7 @@ export function createSharedQuota(connectionString) {
   const take = account => takeSlot(pool, account);
   // فحص جاهزية خفيف: لا يكشف بيانات، ويتحقق فقط من إمكانية الوصول للقاعدة.
   take.ready = async () => {
-    await pool.query('SELECT 1');
+    await pool.query('SELECT 1 FROM gateway_quota LIMIT 0');
     return true;
   };
   return take;

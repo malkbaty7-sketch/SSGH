@@ -19,6 +19,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
+import androidx.compose.material3.TextButton
 import com.forgeprom.studio.ui.i18n.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -38,6 +39,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.forgeprom.studio.core.AppContainer
 import com.forgeprom.studio.core.registry.FeatureRegistry
+import com.forgeprom.studio.core.data.LocalDataRepository
 import com.forgeprom.studio.R
 import com.forgeprom.studio.core.settings.AppSettings
 import com.forgeprom.studio.core.settings.LanguageStore
@@ -50,7 +52,10 @@ import com.forgeprom.studio.ui.components.StatusChip
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.Translate
@@ -59,13 +64,20 @@ import androidx.compose.material.icons.outlined.Cloud
 import androidx.compose.material.icons.outlined.Key
 import androidx.compose.material.icons.outlined.Verified
 import androidx.compose.material.icons.outlined.Save
+import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Tune
 
 /**
  * R11 — الإعدادات: الثيم، لغة الموجه، بوابة الموافقة، المفاتيح المشفرة، تشخيص الميزات.
  */
 @Composable
-fun SettingsScreen(container: AppContainer, onBackup: () -> Unit, onAbout: () -> Unit, onSignOut: () -> Unit = {}) {
+fun SettingsScreen(
+    container: AppContainer,
+    onBackup: () -> Unit,
+    onAbout: () -> Unit,
+    onOpenEditor: (Long) -> Unit,
+    onSignOut: () -> Unit = {}
+) {
     val settings by container.settings.settings.collectAsState(initial = AppSettings())
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
@@ -81,6 +93,12 @@ fun SettingsScreen(container: AppContainer, onBackup: () -> Unit, onAbout: () ->
     var model by remember { mutableStateOf(container.apiKeys.openAiModel()) }
     var anthropicModel by remember { mutableStateOf(container.apiKeys.anthropicModel()) }
     var showSignOutConfirmation by remember { mutableStateOf(false) }
+    var localDataSummary by remember { mutableStateOf<String?>(null) }
+    var localDataError by remember { mutableStateOf(false) }
+    var showLocalDeleteConfirmation by remember { mutableStateOf(false) }
+    var localDeleteText by remember { mutableStateOf("") }
+    var localDeleteBusy by remember { mutableStateOf(false) }
+    var localDeleteError by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(Unit) {
         baseUrl = container.apiKeys.openAiBaseUrl()
@@ -97,7 +115,51 @@ fun SettingsScreen(container: AppContainer, onBackup: () -> Unit, onAbout: () ->
 
         key(settings.cloudConsent, billingRevision) {
             GatewayInvoices(container, settings.cloudConsent)
-            GatewayUsage(container, settings.cloudConsent)
+            GatewayUsage(container, settings.cloudConsent, onOpenEditor)
+        }
+
+        LaunchedEffect(Unit) {
+            localDataError = false
+            try {
+                localDataSummary = withContext(Dispatchers.IO) {
+                    val projects = container.db.projectDao().count()
+                    val prompts = container.db.promptDao().count()
+                    val versions = container.db.promptVersionDao().countAll()
+                    val analyses = container.db.analysisDao().count()
+                    val files = container.db.editorFileDao().count()
+                    val imageAnalyses = container.db.imageAnalysisDao().count()
+                    val conversations = container.db.projectConversationDao().count()
+                    val messages = container.db.projectMessageDao().count()
+                    val books = container.db.storyBookDao().bookCount()
+                    val parts = container.db.storyBookDao().partCount()
+                    "المشاريع: $projects · الموجّهات/نسخها: $prompts/$versions · التحليلات: $analyses · الملفات والمحفوظات: $files · تحليلات الصور: $imageAnalyses · المحادثات/الرسائل: $conversations/$messages · الكتب/الأجزاء: $books/$parts"
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                localDataError = true
+                localDataSummary = null
+            }
+        }
+        SectionCard("بياناتي وخصوصيتي", icon = Icons.Outlined.Verified) {
+            Text("المشاريع والموجّهات والمحادثات والكتب محفوظة محلياً. لا تُرسل إلى البوابة إلا عبر إجراء منفصل وموافقة مناسبة.")
+            Text(
+                localDataSummary ?: if (localDataError) "تعذّر قراءة ملخص البيانات المحلية." else "جارٍ قراءة ملخص البيانات…",
+                style = MaterialTheme.typography.bodySmall,
+                color = if (localDataError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Text("المفاتيح والأسرار لا تدخل في النسخ الاحتياطي. استخدم النسخ الاحتياطي لمراجعة البيانات أو نقلها؛ لا توجد مزامنة حسابية مفعّلة.", style = MaterialTheme.typography.bodySmall)
+            OutlinedButton(onClick = onBackup, modifier = Modifier.fillMaxWidth()) {
+                Text("إدارة النسخ الاحتياطي والاستعادة")
+            }
+            OutlinedButton(
+                onClick = { localDeleteText = ""; localDeleteError = null; showLocalDeleteConfirmation = true },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Icon(Icons.Outlined.Delete, contentDescription = null)
+                Text("حذف المحتوى المحلي…")
+            }
+            localDeleteError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         }
 
         SectionCard("المظهر", icon = Icons.Outlined.Palette) {
@@ -282,6 +344,54 @@ fun SettingsScreen(container: AppContainer, onBackup: () -> Unit, onAbout: () ->
         }
         OutlinedButton(onClick = onAbout, modifier = Modifier.fillMaxWidth()) { Text("حول التطبيق") }
         PhaseNote("التشفير عبر EncryptedSharedPreferences من AndroidX Security. يمكن إدارة النموذج العصبي المحلي الاختياري من شاشة المحركات.")
+    }
+    if (showLocalDeleteConfirmation) {
+        AlertDialog(
+            onDismissRequest = { if (!localDeleteBusy) showLocalDeleteConfirmation = false },
+            title = { Text("حذف المحتوى المحلي نهائياً؟") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("سيحذف المشاريع والموجّهات والمحادثات والكتب والمحفوظات والمسودات ونتائج المهام والقوالب والذاكرة المحلية. لا يمكن التراجع عن الحذف.")
+                    Text("لن يحذف هذا مفاتيح API أو إعدادات الاتصال، ولا يحذف بيانات البوابة أو الملفات التي صدّرتها خارج التطبيق.")
+                    OutlinedTextField(
+                        value = localDeleteText,
+                        onValueChange = { localDeleteText = it.take(20) },
+                        label = { Text("اكتب حذف للتأكيد") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    localDeleteError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = !localDeleteBusy && localDeleteText.trim() == "حذف",
+                    onClick = {
+                        localDeleteBusy = true
+                        localDeleteError = null
+                        scope.launch {
+                            try {
+                                LocalDataRepository.deleteLocalContent(context, container.db, container.pendingScenes)
+                                localDataSummary = "تم حذف المحتوى المحلي."
+                                localDataError = false
+                                showLocalDeleteConfirmation = false
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (_: Exception) {
+                                localDeleteError = "تعذّر إكمال حذف المحتوى المحلي؛ قد تكون بعض البيانات قد حُذفت. أعد المحاولة."
+                            } finally {
+                                localDeleteBusy = false
+                            }
+                        }
+                    }
+                ) { Text(if (localDeleteBusy) "جارٍ الحذف…" else "حذف نهائي") }
+            },
+            dismissButton = {
+                TextButton(enabled = !localDeleteBusy, onClick = { showLocalDeleteConfirmation = false }) {
+                    Text("إلغاء")
+                }
+            }
+        )
     }
 }
 
