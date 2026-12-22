@@ -3,7 +3,7 @@ package com.forgeprom.studio.ui.screens
 import com.forgeprom.studio.ui.components.showAppNotice
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.minimumInteractiveComponentSize
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
