@@ -19,6 +19,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Switch
 import com.forgeprom.studio.ui.i18n.Text
 import androidx.compose.runtime.Composable
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -66,7 +67,7 @@ fun SettingsScreen(
     onSignOut: () -> Unit = {},
     onOpenModels: () -> Unit = {}
 ) {
-    val settings by container.settings.settings.collectAsStateWithLifecycle(initial = AppSettings())
+    val settings by container.settings.settings.collectAsStateWithLifecycle(initialValue = AppSettings(), lifecycle = LocalLifecycleOwner.current.lifecycle)
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
 

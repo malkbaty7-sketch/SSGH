@@ -17,6 +17,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.forgeprom.studio.core.AppContainer
 import com.forgeprom.studio.core.data.StoryBookEntity
@@ -107,7 +108,7 @@ internal fun SceneDraftDialog(
     var selectedBook by remember(key) { mutableStateOf<StoryBookEntity?>(null) }
     var preparedAsPdf by remember(key) { mutableStateOf(true) }
     val localBooks by container.storyBooks.forContext(0L, promptId)
-        .collectAsStateWithLifecycle(initial = emptyList())
+        .collectAsStateWithLifecycle(initialValue = emptyList(), lifecycle = LocalLifecycleOwner.current.lifecycle)
     fun resetUploadProgress() {
         uploadedParts = 0
         deletedIndex = false

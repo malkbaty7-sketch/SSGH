@@ -27,6 +27,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import com.forgeprom.studio.ui.i18n.Text
 import androidx.compose.runtime.Composable
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -58,7 +59,7 @@ import kotlinx.coroutines.withContext
  */
 @Composable
 fun ImageScreen(container: AppContainer, generationViewModel: GenerationViewModel, onUseAnalysis: () -> Unit) {
-    val settings by container.settings.settings.collectAsStateWithLifecycle(initial = AppSettings())
+    val settings by container.settings.settings.collectAsStateWithLifecycle(initialValue = AppSettings(), lifecycle = LocalLifecycleOwner.current.lifecycle)
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
