@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -29,13 +30,16 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.forgeprom.studio.core.AppContainer
 import com.forgeprom.studio.core.registry.FeatureRegistry
+import com.forgeprom.studio.domain.BugReportTemplate
 import com.forgeprom.studio.R
 import com.forgeprom.studio.core.settings.AppSettings
 import com.forgeprom.studio.core.settings.LanguageStore
@@ -54,6 +58,7 @@ import androidx.compose.material.icons.outlined.Translate
 import androidx.compose.material.icons.outlined.Code
 import androidx.compose.material.icons.outlined.Cloud
 import androidx.compose.material.icons.outlined.Key
+import androidx.compose.material.icons.outlined.Assessment
 import androidx.compose.material.icons.outlined.Verified
 
 /**
@@ -148,6 +153,8 @@ fun SettingsScreen(
             }
         }
 
+        MyDataSection(container)
+
         SectionCard("تشخيص الميزات (سجل صادق)", icon = Icons.Outlined.Verified) {
             Text(
                 "جاهز: " + FeatureRegistry.readyCount() + " من " + FeatureRegistry.plannedCount(),
@@ -191,6 +198,114 @@ fun SettingsScreen(
         }
         OutlinedButton(onClick = onAbout, modifier = Modifier.fillMaxWidth()) { Text("حول التطبيق") }
         PhaseNote("التشفير عبر EncryptedSharedPreferences من AndroidX Security. يمكن إدارة النموذج العصبي المحلي الاختياري من شاشة المحركات.")
+    }
+}
+
+/**
+ * «بياناتي»: عدّادات استعمال محلية فقط (نجاح/فشل كل خدمة) تُصدَّر
+ * وتُمسح يدويًا، وقالب بلاغ عطل بلا محتوى. صفر إرسال تلقائي.
+ */
+@Composable
+private fun MyDataSection(container: AppContainer) {
+    val usage by container.usageCounters.usage.collectAsStateWithLifecycle()
+    val clipboard = LocalClipboardManager.current
+    val context = LocalContext.current
+    var message by remember { mutableStateOf<String?>(null) }
+    var showClearConfirmation by remember { mutableStateOf(false) }
+
+    SectionCard("بياناتي", icon = Icons.Outlined.Assessment) {
+        Text(
+            "عدّادات استعمال محلية فقط: مرات نجاح وفشل كل خدمة، محفوظة على جهازك ولا تُرسل تلقائيًا إلى أي جهة. صدّرها أو امسحها بنفسك متى شئت.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        if (usage.isEmpty()) {
+            Text(
+                "لا استعمال مسجل بعد.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        } else {
+            usage.forEach { item ->
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        item.label,
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Text(
+                        stringResource(
+                            R.string.usage_counts,
+                            item.successCount, item.failureCount, item.totalCount
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
+        OutlinedButton(
+            onClick = {
+                clipboard.setText(AnnotatedString(container.usageCounters.exportText()))
+                message = "نُسخت عدّادات الاستعمال. راجعها قبل مشاركتها."
+            },
+            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+        ) { Text("نسخ عدّادات الاستعمال (تصدير يدوي)") }
+        OutlinedButton(
+            onClick = {
+                val info = runCatching {
+                    @Suppress("DEPRECATION")
+                    context.packageManager.getPackageInfo(context.packageName, 0)
+                }.getOrNull()
+                @Suppress("DEPRECATION")
+                val code = info?.versionCode ?: 0
+                val template = BugReportTemplate.build(
+                    versionName = info?.versionName ?: "غير معروف",
+                    versionCode = code,
+                    androidRelease = android.os.Build.VERSION.RELEASE ?: "",
+                    sdkInt = android.os.Build.VERSION.SDK_INT,
+                    manufacturer = android.os.Build.MANUFACTURER ?: "",
+                    model = android.os.Build.MODEL ?: "",
+                    localeTag = java.util.Locale.getDefault().toLanguageTag()
+                )
+                clipboard.setText(AnnotatedString(template))
+                message = "نُسخ قالب بلاغ العطل؛ املأ الوصف وراجعه قبل الإرسال."
+            },
+            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+        ) { Text("نسخ قالب بلاغ عطل (دون محتوى)") }
+        OutlinedButton(
+            onClick = { showClearConfirmation = true },
+            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+        ) { Text("مسح عدّادات الاستعمال") }
+        message?.let {
+            Text(
+                it,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+
+    if (showClearConfirmation) {
+        AlertDialog(
+            onDismissRequest = { showClearConfirmation = false },
+            title = { Text("مسح عدّادات الاستعمال؟") },
+            text = { Text("سيُحذف سجل النجاح والفشل المحلي فقط؛ لا تتأثر مشاريعك أو مفاتيحك.") },
+            confirmButton = {
+                PrimaryActionButton(onClick = {
+                    container.usageCounters.clear()
+                    showClearConfirmation = false
+                    message = "مُسحت عدّادات الاستعمال المحلية."
+                }) { Text("مسح") }
+            },
+            dismissButton = {
+                OutlinedButton(onClick = { showClearConfirmation = false }) { Text("إلغاء") }
+            }
+        )
     }
 }
 

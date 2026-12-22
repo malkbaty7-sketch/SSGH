@@ -19,7 +19,8 @@ object SceneDraft {
         require(brief.isNotBlank() && brief.length <= BRIEF_LIMIT && notes.length <= NOTES_LIMIT)
         return GenerationRequest(
             instruction = "Scene brief:\n${brief.trim()}\n\n${settings.instructions()}" +
-                if (notes.isBlank()) "" else "\n\nReference notes:\n$notes",
+                if (notes.isBlank()) "" else "\n\n" +
+                    ImportedContentGuard.wrap("ملاحظات مرجعية/مقتطف مستورد", notes),
             goal = "scene draft", tech = "", cinematicScene = true, sceneFormat = format
         )
     }

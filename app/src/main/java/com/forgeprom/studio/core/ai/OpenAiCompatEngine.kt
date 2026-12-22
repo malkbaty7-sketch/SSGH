@@ -3,6 +3,8 @@ package com.forgeprom.studio.core.ai
 import com.forgeprom.studio.core.jobs.PendingSceneStore
 import com.forgeprom.studio.core.security.ApiKeyStore
 import com.forgeprom.studio.core.settings.AppSettings
+import com.forgeprom.studio.core.settings.UsageCounterSink
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import android.os.SystemClock
@@ -11,6 +13,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.onCompletion
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
@@ -27,7 +30,8 @@ internal class UsageHttpException(val status: Int) : java.io.IOException()
  */
 class OpenAiCompatEngine(
     private val apiKeyStore: ApiKeyStore,
-    private val pendingScenes: PendingSceneStore? = null
+    private val pendingScenes: PendingSceneStore? = null,
+    private val usageCounters: UsageCounterSink? = null
 ) : AiEngine {
     override val id = "cloud.openai_compat"
     override val label = "متوافق OpenAI (سحابي اختياري)"
@@ -94,7 +98,10 @@ class OpenAiCompatEngine(
                     .build()
                 client.newCall(httpRequest).execute().use { resp ->
                     val text = resp.body.readBounded()
-                    require(resp.isSuccessful) { "فشل الطلب (HTTP " + resp.code + ")" }
+                    if (!resp.isSuccessful) throw ProviderErrorClassifier.exceptionForHttp(
+                        resp.code, text.take(500), resp.header("Retry-After"),
+                        resp.header("X-Request-Id") ?: resp.header("request-id")
+                    )
                     JSONObject(text)
                         .getJSONArray("choices")
                         .getJSONObject(0)
@@ -102,7 +109,7 @@ class OpenAiCompatEngine(
                         .getString("content")
                 }
             }
-        }
+        }.also { usageCounters?.record(id, label, success = it.isSuccess) }
 
 
     /** Streaming chat completions (SSE) for OpenAI-compatible providers. */
@@ -143,7 +150,10 @@ class OpenAiCompatEngine(
             .post(body.toString().toRequestBody(jsonMedia))
             .build()
         client.newCall(httpRequest).execute().use { resp ->
-            require(resp.isSuccessful) { "فشل الطلب (HTTP " + resp.code + ")" }
+            if (!resp.isSuccessful) throw ProviderErrorClassifier.exceptionForHttp(
+                resp.code, resp.body.readBounded().take(500), resp.header("Retry-After"),
+                resp.header("X-Request-Id") ?: resp.header("request-id")
+            )
             val source = requireNotNull(resp.body).source()
             val full = StringBuilder()
             while (!source.exhausted()) {
@@ -160,7 +170,12 @@ class OpenAiCompatEngine(
             require(full.isNotEmpty()) { "لم يُرجع المزوّد نصاً." }
             emit(GenerationEvent.Completed(full.toString()))
         }
-    }.flowOn(Dispatchers.IO)
+    }.flowOn(Dispatchers.IO).onCompletion { cause ->
+        // مسار طابور البوابة يمرّ بـ generate() الذي سجّل أصلًا؛ لا عدّ مزدوج.
+        if (cause !is CancellationException && !request.useGatewayQueue) {
+            usageCounters?.record(id, label, success = cause == null)
+        }
+    }
 
     private fun requestPayload(messages: JSONArray): JSONObject =
         JSONObject().put("model", apiKeyStore.openAiModel()).put("messages", messages)

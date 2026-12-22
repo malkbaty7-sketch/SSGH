@@ -1,0 +1,64 @@
+Forgeprom Code Studio — رخصة استعمال شخصي (مسودة)
+================================================
+
+تنبيه صريح: هذه مسودة أعدّها المساعد بتفويض محمد بتاريخ 2026-12-23،
+وهي بانتظار اعتماد محمد النهائي قبل أي بيع أو نشر تجاري. لا تُعدّ
+هذه المسودة استشارة قانونية، ويُنصح بمراجعة قانونية قبل البيع للعامة.
+
+DRAFT NOTICE: This is a draft prepared on 2026-12-23 under Mohamed's
+delegation and is pending his final approval before any sale or
+commercial publication. It is not legal advice; obtain legal review
+before selling to the public.
+
+1. الملكية / Ownership
+-----------------------
+يبقى التطبيق وجميع حقوقه ملكًا لمحمد (المطوّر/الناشر). شراء نسخة أو
+الحصول عليها يمنحك حق استعمالها فقط، ولا ينقل إليك ملكية الكود أو
+العلامة أو المحتوى المدمج.
+The app and all rights in it remain Mohamed's (the developer/publisher).
+Obtaining a copy grants a right to use it only; it does not transfer
+ownership of the code, brand, or bundled content.
+
+2. الاستعمال المسموح / Permitted use
+------------------------------------
+- استعمال شخصي على أجهزتك الخاصة لصناعة البرومبتات والمحتوى الخاص بك.
+- مخرجاتك (برومبتات ونصوص تصنعها بالتطبيق) ملك لك، مع مراعاة شروط أي
+  مزوّد سحابي اخترت استعماله بمفتاحك.
+- Personal use on your own devices to create your own prompts/content.
+- Your outputs are yours, subject to the terms of any cloud provider
+  you chose to use with your own key.
+
+3. الاستعمال غير المسموح / Not permitted
+----------------------------------------
+- إعادة بيع التطبيق أو تأجيره أو توزيع نسخ منه للغير.
+- نسخ الكود أو فكّ تجميعه أو إعادة نشره، إلا حيث يمنع القانون تقييد ذلك.
+- ادعاء أن التطبيق يولّد فيديو أو صورًا فعلية؛ هو يصنع نصوصًا وبرومبتات.
+- Reselling, renting, or redistributing copies of the app.
+- Copying, decompiling, or republishing the code, except where law
+  forbids restricting that.
+- Claiming the app generates actual video or images; it produces text
+  and prompts.
+
+4. المكوّنات مفتوحة المصدر / Open-source components
+-----------------------------------------------------
+يستخدم التطبيق مكتبات مفتوحة المصدر تبقى خاضعة لرخصها الأصلية؛ انظر
+THIRD_PARTY_NOTICES.md. لا شيء في هذه الرخصة يقيّد حقوقك فيها.
+The app uses open-source libraries that remain under their own
+licenses; see THIRD_PARTY_NOTICES.md. Nothing here restricts your
+rights in those components.
+
+5. بلا ضمان / No warranty
+--------------------------
+يُقدَّم التطبيق «كما هو» دون ضمان ملاءمة لغرض معيّن أو استمرارية خدمة
+أي مزوّد سحابي. المحركات السحابية اختيارية، وتعمل بمفاتيحك وحساباتك
+لدى مزوّديها، وتخضع لحدودهم وأسعارهم. احتفظ بنسخ احتياطية من بياناتك.
+The app is provided "as is", without warranty of fitness for a
+particular purpose or of any cloud provider's continued service.
+Cloud engines are optional, run on your own keys/accounts, and are
+subject to those providers' limits and pricing. Keep backups of
+your data.
+
+6. الاعتماد / Approval
+-----------------------
+حالة هذه الوثيقة: مسودة بانتظار اعتماد محمد.
+Status: draft, pending Mohamed's approval.

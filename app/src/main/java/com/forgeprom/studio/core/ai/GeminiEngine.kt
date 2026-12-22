@@ -2,11 +2,14 @@ package com.forgeprom.studio.core.ai
 
 import com.forgeprom.studio.core.security.ApiKeyStore
 import com.forgeprom.studio.core.settings.AppSettings
+import com.forgeprom.studio.core.settings.UsageCounterSink
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.onCompletion
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
@@ -18,7 +21,10 @@ import org.json.JSONObject
  * لا يُستخدم إلا بعد بوابة الموافقة الصريحة (AiEngineManager.cloudGate).
  * المفتاح من ApiKeyStore المشفر ولا يظهر في أي سجل.
  */
-class GeminiEngine(private val apiKeyStore: ApiKeyStore) : AiEngine {
+class GeminiEngine(
+    private val apiKeyStore: ApiKeyStore,
+    private val usageCounters: UsageCounterSink? = null
+) : AiEngine {
     override val id = "cloud.gemini"
     override val label = "Gemini سحابي (اختياري، بموافقة)"
     override val isLocal = false
@@ -50,7 +56,7 @@ class GeminiEngine(private val apiKeyStore: ApiKeyStore) : AiEngine {
                 val response = execute(body, key)
                 extractText(response)
             }
-        }
+        }.also { usageCounters?.record(id, label, success = it.isSuccess) }
 
 
     override fun stream(request: GenerationRequest): Flow<GenerationEvent> = flow {
@@ -71,7 +77,11 @@ class GeminiEngine(private val apiKeyStore: ApiKeyStore) : AiEngine {
             .post(requestBody(request).toString().toRequestBody(jsonMedia))
             .build()
         client.newCall(httpRequest).execute().use { resp ->
-            require(resp.isSuccessful) { "فشل Gemini (HTTP " + resp.code + ")" }
+            if (!resp.isSuccessful) throw ProviderErrorClassifier.exceptionForHttp(
+                resp.code, resp.body.readBounded().take(500),
+                resp.header("Retry-After"),
+                resp.header("X-Request-Id") ?: resp.header("request-id")
+            )
             val source = requireNotNull(resp.body).source()
             val full = StringBuilder()
             while (!source.exhausted()) {
@@ -86,7 +96,11 @@ class GeminiEngine(private val apiKeyStore: ApiKeyStore) : AiEngine {
             require(full.isNotEmpty()) { "لم يُرجع Gemini نصاً." }
             emit(GenerationEvent.Completed(full.toString()))
         }
-    }.flowOn(Dispatchers.IO)
+    }.flowOn(Dispatchers.IO).onCompletion { cause ->
+        if (cause !is CancellationException) {
+            usageCounters?.record(id, label, success = cause == null)
+        }
+    }
 
     private fun requestBody(request: GenerationRequest): JSONObject =
         if (request.assistantSystemInstruction != null) {
@@ -126,7 +140,7 @@ class GeminiEngine(private val apiKeyStore: ApiKeyStore) : AiEngine {
                 val response = execute(body, key)
                 parseImageResponse(extractText(response))
             }
-        }
+        }.also { usageCounters?.record(id, label, success = it.isSuccess) }
 
     private fun execute(body: JSONObject, key: String): JSONObject {
         val url = okhttp3.HttpUrl.Builder()
@@ -143,7 +157,11 @@ class GeminiEngine(private val apiKeyStore: ApiKeyStore) : AiEngine {
             .build()
         client.newCall(request).execute().use { resp ->
             val text = resp.body.readBounded()
-            require(resp.isSuccessful) { "فشل Gemini (HTTP " + resp.code + ")" }
+            if (!resp.isSuccessful) throw ProviderErrorClassifier.exceptionForHttp(
+                resp.code, resp.body.readBounded().take(500),
+                resp.header("Retry-After"),
+                resp.header("X-Request-Id") ?: resp.header("request-id")
+            )
             return JSONObject(text)
         }
     }

@@ -57,12 +57,19 @@ enum class ProviderFailureKind(
     )
 }
 
-/** Exception carrying structured failure metadata for failover orchestration. */
+/**
+ * Exception carrying structured failure metadata for failover orchestration.
+ * [retryAfterSeconds] is the provider's own Retry-After instruction when it
+ * sent one; callers must not auto-retry before it. [requestId] is the
+ * provider's X-Request-Id (sanitized) for support reports, never a key.
+ */
 class ProviderCallException(
     val kind: ProviderFailureKind,
     val httpCode: Int? = null,
     override val message: String = kind.defaultMessageAr,
-    cause: Throwable? = null
+    cause: Throwable? = null,
+    val retryAfterSeconds: Long? = null,
+    val requestId: String? = null
 ) : RuntimeException(message, cause)
 
 object ProviderErrorClassifier {
@@ -102,6 +109,72 @@ object ProviderErrorClassifier {
 
     fun isTransientRetryable(kind: ProviderFailureKind): Boolean =
         kind == ProviderFailureKind.TRANSIENT_NETWORK || kind == ProviderFailureKind.SERVICE_UNAVAILABLE
+
+    /**
+     * Parses a Retry-After header: delta-seconds or an HTTP-date.
+     * Returns null for missing/invalid/past values; capped at one day so a
+     * hostile header cannot park the app forever.
+     */
+    fun parseRetryAfterSeconds(headerValue: String?, nowMillis: Long = System.currentTimeMillis()): Long? {
+        val raw = headerValue?.trim().orEmpty()
+        if (raw.isEmpty()) return null
+        raw.toLongOrNull()?.let { seconds ->
+            return seconds.takeIf { it > 0 }?.coerceAtMost(MAX_RETRY_AFTER_SECONDS)
+        }
+        val dateMillis = runCatching {
+            java.time.ZonedDateTime.parse(
+                raw, java.time.format.DateTimeFormatter.RFC_1123_DATE_TIME
+            ).toInstant().toEpochMilli()
+        }.getOrNull() ?: return null
+        val seconds = (dateMillis - nowMillis + 999) / 1000
+        return seconds.takeIf { it > 0 }?.coerceAtMost(MAX_RETRY_AFTER_SECONDS)
+    }
+
+    /** Keeps only a short, safe request-id token for display/support. */
+    fun sanitizeRequestId(headerValue: String?): String? {
+        val raw = headerValue?.trim().orEmpty()
+        if (raw.isEmpty() || raw.length > 128) return null
+        return raw.takeIf { value -> value.all { it.isLetterOrDigit() || it in "-_." } }
+    }
+
+    /** Arabic user message for an HTTP failure, with wait + request id. */
+    fun httpErrorMessage(
+        kind: ProviderFailureKind,
+        httpCode: Int,
+        retryAfterSeconds: Long? = null,
+        requestId: String? = null
+    ): String = buildString {
+        append(kind.defaultMessageAr)
+        append(" (HTTP ").append(httpCode).append(')')
+        if (retryAfterSeconds != null && retryAfterSeconds > 0) {
+            append(" انتظر ").append(retryAfterSeconds)
+                .append(" ثانية قبل إعادة المحاولة يدويًا؛ لن يُعاد الإرسال تلقائيًا قبلها.")
+        }
+        if (!requestId.isNullOrBlank()) {
+            append(" معرّف الطلب: ").append(requestId)
+        }
+    }
+
+    const val MAX_RETRY_AFTER_SECONDS: Long = 86_400L
+
+    /** Builds the unified HTTP exception from raw response headers. */
+    fun exceptionForHttp(
+        httpCode: Int,
+        bodySnippet: String = "",
+        retryAfterHeader: String? = null,
+        requestIdHeader: String? = null
+    ): ProviderCallException {
+        val kind = classifyHttp(httpCode, bodySnippet)
+        val retryAfter = parseRetryAfterSeconds(retryAfterHeader)
+        val requestId = sanitizeRequestId(requestIdHeader)
+        return ProviderCallException(
+            kind = kind,
+            httpCode = httpCode,
+            message = httpErrorMessage(kind, httpCode, retryAfter, requestId),
+            retryAfterSeconds = retryAfter,
+            requestId = requestId
+        )
+    }
 
     private fun containsSafetySignal(text: String): Boolean =
         text.contains("safety") || text.contains("content_policy") ||

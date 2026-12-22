@@ -41,6 +41,58 @@ class ProviderErrorClassifierTest {
     }
 
     @Test
+    fun retryAfterSecondsDateAndInvalidValues() {
+        assertEquals(30L, ProviderErrorClassifier.parseRetryAfterSeconds("30"))
+        assertEquals(30L, ProviderErrorClassifier.parseRetryAfterSeconds(" 30 "))
+        assertEquals(null, ProviderErrorClassifier.parseRetryAfterSeconds(null))
+        assertEquals(null, ProviderErrorClassifier.parseRetryAfterSeconds(""))
+        assertEquals(null, ProviderErrorClassifier.parseRetryAfterSeconds("soon"))
+        assertEquals(null, ProviderErrorClassifier.parseRetryAfterSeconds("0"))
+        assertEquals(null, ProviderErrorClassifier.parseRetryAfterSeconds("-5"))
+        // سقف يوم واحد ضد ترويسة عدائية
+        assertEquals(
+            ProviderErrorClassifier.MAX_RETRY_AFTER_SECONDS,
+            ProviderErrorClassifier.parseRetryAfterSeconds("99999999")
+        )
+        val now = java.time.ZonedDateTime.parse(
+            "Wed, 23 Dec 2026 00:00:00 GMT",
+            java.time.format.DateTimeFormatter.RFC_1123_DATE_TIME
+        ).toInstant().toEpochMilli()
+        assertEquals(
+            120L,
+            ProviderErrorClassifier.parseRetryAfterSeconds(
+                "Wed, 23 Dec 2026 00:02:00 GMT", nowMillis = now
+            )
+        )
+        assertEquals(
+            null,
+            ProviderErrorClassifier.parseRetryAfterSeconds(
+                "Tue, 22 Dec 2026 00:00:00 GMT", nowMillis = now
+            )
+        )
+    }
+
+    @Test
+    fun requestIdIsSanitizedAndShownWithWaitHint() {
+        assertEquals("req-123_abc", ProviderErrorClassifier.sanitizeRequestId(" req-123_abc "))
+        assertEquals(null, ProviderErrorClassifier.sanitizeRequestId("bad id with spaces"))
+        assertEquals(null, ProviderErrorClassifier.sanitizeRequestId("x".repeat(200)))
+        assertEquals(null, ProviderErrorClassifier.sanitizeRequestId(null))
+
+        val ex = ProviderErrorClassifier.exceptionForHttp(
+            httpCode = 429, bodySnippet = "rate_limit",
+            retryAfterHeader = "45", requestIdHeader = "req-9"
+        )
+        assertEquals(ProviderFailureKind.QUOTA_EXCEEDED, ex.kind)
+        assertEquals(45L, ex.retryAfterSeconds)
+        assertEquals("req-9", ex.requestId)
+        assertTrue(ex.message.contains("HTTP 429"))
+        assertTrue(ex.message.contains("45 ثانية"))
+        assertTrue(ex.message.contains("req-9"))
+        assertTrue(ex.message.contains("لن يُعاد الإرسال تلقائيًا"))
+    }
+
+    @Test
     fun timeoutsAreTransientAndRetryable() {
         val kind = ProviderErrorClassifier.classifyThrowable(SocketTimeoutException("timeout"))
         assertEquals(ProviderFailureKind.TRANSIENT_NETWORK, kind)

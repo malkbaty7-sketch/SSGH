@@ -7,6 +7,7 @@ import android.os.Process
 import android.system.Os
 import com.forgeprom.studio.core.settings.AppSettings
 import com.forgeprom.studio.core.settings.PromptLanguage
+import com.forgeprom.studio.core.settings.UsageCounterSink
 import com.google.mediapipe.tasks.genai.llminference.LlmInference
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -17,7 +18,10 @@ import kotlinx.coroutines.withContext
 import java.io.File
 
 /** Inference and the imported model stay on the device. No network fallback in this engine. */
-class LocalNeuralEngine(context: Context) : AiEngine {
+class LocalNeuralEngine(
+    context: Context,
+    private val usageCounters: UsageCounterSink? = null
+) : AiEngine {
     private val app = context.applicationContext
     private val directory = File(app.noBackupFilesDir, "neural-model")
     private val model = File(directory, "model.task")
@@ -99,7 +103,7 @@ class LocalNeuralEngine(context: Context) : AiEngine {
             } catch (e: LinkageError) {
                 Result.failure(IllegalStateException("تعذّر تشغيل مكتبة النموذج على هذا الجهاز.", e))
             }
-        }
+        }.also { usageCounters?.record(id, label, success = it.isSuccess) }
     }
 
     override suspend fun analyzeImage(bytes: ByteArray, mime: String, note: String): Result<ImageAnalysisResult> =

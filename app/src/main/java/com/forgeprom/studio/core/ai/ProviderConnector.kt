@@ -1,10 +1,13 @@
 package com.forgeprom.studio.core.ai
 
+import com.forgeprom.studio.core.settings.UsageCounterSink
 import com.forgeprom.studio.domain.EndpointPolicy
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.onCompletion
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -56,7 +59,9 @@ class ProviderConnector(
      * قبل أي شبكة، لا في الواجهة فقط. الافتراضي مرفوض حتى يُحقن مصدر
      * الموافقة الحقيقي من AppContainer.
      */
-    private val cloudConsent: suspend () -> Boolean = { false }
+    private val cloudConsent: suspend () -> Boolean = { false },
+    /** عدّادات استعمال محلية فقط؛ لا تُرسل أبدًا. */
+    private val usageCounters: UsageCounterSink? = null
 ) : ProviderExecutionTransport {
 
     private val jsonMedia = "application/json; charset=utf-8".toMediaType()
@@ -105,7 +110,9 @@ class ProviderConnector(
                     return@use AuthCheckResult(
                         ok = false,
                         health = kind.health,
-                        messageAr = "${kind.defaultMessageAr} (HTTP ${resp.code})"
+                        messageAr = ProviderErrorClassifier.httpErrorMessage(
+                            kind, resp.code, retryAfterSeconds(resp), requestId(resp)
+                        )
                     )
                 }
                 val models = parseModelIds(connection.protocol, body)
@@ -165,6 +172,7 @@ class ProviderConnector(
         model: String,
         request: GenerationRequest
     ): String = withContext(Dispatchers.IO) {
+      try {
         validateBeforeCall(connection, apiKey)
         val effectiveModel = model.ifBlank { connection.defaultModel }.trim()
         if (effectiveModel.isBlank()) {
@@ -174,11 +182,16 @@ class ProviderConnector(
         client.newCall(httpReq).execute().use { resp ->
             val body = resp.body.readBounded()
             if (!resp.isSuccessful) {
-                val kind = ProviderErrorClassifier.classifyHttp(resp.code, body.take(500))
-                throw ProviderCallException(kind, resp.code, "${kind.defaultMessageAr} (HTTP ${resp.code})")
+                throw httpException(resp, body)
             }
             extractGeneratedText(connection.protocol, body)
-        }
+        }.also { recordUsage(connection, success = true) }
+      } catch (e: CancellationException) {
+        throw e
+      } catch (e: Throwable) {
+        recordUsage(connection, success = false)
+        throw e
+      }
     }
 
     override fun stream(
@@ -196,8 +209,7 @@ class ProviderConnector(
         client.newCall(httpReq).execute().use { resp ->
             if (!resp.isSuccessful) {
                 val body = resp.body.readBounded()
-                val kind = ProviderErrorClassifier.classifyHttp(resp.code, body.take(500))
-                throw ProviderCallException(kind, resp.code, "${kind.defaultMessageAr} (HTTP ${resp.code})")
+                throw httpException(resp, body)
             }
             val source = resp.body?.source()
                 ?: throw ProviderCallException(ProviderFailureKind.PROTOCOL_INCOMPATIBLE)
@@ -222,7 +234,40 @@ class ProviderConnector(
             }
             emit(GenerationEvent.Completed(full.toString()))
         }
-    }.flowOn(Dispatchers.IO)
+    }.flowOn(Dispatchers.IO).onCompletion { cause ->
+        if (cause !is CancellationException) recordUsage(connection, success = cause == null)
+    }
+
+    private fun retryAfterSeconds(resp: okhttp3.Response): Long? =
+        ProviderErrorClassifier.parseRetryAfterSeconds(resp.header("Retry-After"))
+
+    private fun requestId(resp: okhttp3.Response): String? =
+        ProviderErrorClassifier.sanitizeRequestId(
+            resp.header("X-Request-Id") ?: resp.header("request-id")
+                ?: resp.header("x-amzn-RequestId") ?: resp.header("cf-ray")
+        )
+
+    /** خطأ HTTP موحّد يحمل Retry-After ومعرّف الطلب إن أرسلهما المزوّد. */
+    private fun httpException(resp: okhttp3.Response, body: String): ProviderCallException {
+        val kind = ProviderErrorClassifier.classifyHttp(resp.code, body.take(500))
+        val retryAfter = retryAfterSeconds(resp)
+        val reqId = requestId(resp)
+        return ProviderCallException(
+            kind = kind,
+            httpCode = resp.code,
+            message = ProviderErrorClassifier.httpErrorMessage(kind, resp.code, retryAfter, reqId),
+            retryAfterSeconds = retryAfter,
+            requestId = reqId
+        )
+    }
+
+    private fun recordUsage(connection: ProviderConnection, success: Boolean) {
+        usageCounters?.record(
+            "provider:${connection.protocol.name.lowercase()}",
+            connection.protocol.labelAr,
+            success
+        )
+    }
 
     private fun consentDenied(): AuthCheckResult = AuthCheckResult(
         ok = false,

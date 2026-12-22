@@ -208,9 +208,14 @@ class AutoAssistantOrchestrator(
         val attemptedIds = mutableSetOf<String>()
         var switchedFrom: String? = alreadySwitchedFrom
         var lastFailure: AttemptOutcome.Failed? = null
+        // بعد فشل محاولة مدفوعة/مجهولة التكلفة لا يُرسل تلقائيًا إلى
+        // بديل مدفوع آخر حتى لا يُحتسب الطلب مرتين؛ البديل المجاني
+        // المسموح به يبقى ممكنًا، والإعادة المدفوعة يدوية بقرار المستخدم.
+        var paidAttemptFailed = false
 
         for ((index, conn) in candidates.withIndex()) {
             if (!attemptedIds.add(conn.id)) continue
+            if (paidAttemptFailed && conn.costTier != CostTier.FREE) continue
             val key = apiKeyStore.connectionKey(conn.id)
             val model = conn.defaultModel
 
@@ -251,6 +256,7 @@ class AutoAssistantOrchestrator(
                 is AttemptOutcome.Failed -> {
                     connectionStore.updateHealth(conn.id, attempt.kind.health, attempt.messageAr)
                     lastFailure = attempt
+                    if (conn.costTier != CostTier.FREE) paidAttemptFailed = true
                     // Never hide config/auth/safety/protocol errors by silently failing over.
                     if (!attempt.kind.failoverEligible) {
                         return OrchestratorResult.Failure(attempt.kind, attempt.messageAr)
@@ -263,12 +269,22 @@ class AutoAssistantOrchestrator(
         }
 
         val finalError = lastFailure
+        val paidNote = if (paidAttemptFailed) {
+            " لم يُعاد إرسال الطلب تلقائيًا إلى بديل مدفوع حتى لا يُحتسب مرتين؛ أعد المحاولة يدويًا إن رغبت."
+        } else ""
         return OrchestratorResult.Failure(
             kind = finalError?.kind ?: ProviderFailureKind.SERVICE_UNAVAILABLE,
-            messageAr = "تعذّر الاستمرار مع جميع البدائل المسموح بها. ${finalError?.messageAr.orEmpty()}".trim()
+            messageAr = ("تعذّر الاستمرار مع جميع البدائل المسموح بها. " +
+                finalError?.messageAr.orEmpty() + paidNote).trim()
         )
     }
 
+    /**
+     * إعادة محاولة عابرة محدودة للاتصالات المجانية فقط: طلب مدفوع أو
+     * مجهول التكلفة لا يُعاد إرساله تلقائيًا أبدًا (قد يكون وصل
+     * المزوّد واحتُسب)، ولا إعادة قبل مهلة Retry-After التي طلبها
+     * المزوّد. الإعادة اليدوية قرار المستخدم وحده.
+     */
     private suspend fun runWithBoundedRetries(
         conn: ProviderConnection,
         key: String,
@@ -280,6 +296,8 @@ class AutoAssistantOrchestrator(
         while (true) {
             val outcome = runSingleConnection(conn, key, model, request, onProgressDelta)
             if (outcome is AttemptOutcome.Failed &&
+                conn.costTier == CostTier.FREE &&
+                outcome.retryAfterSeconds == null &&
                 ProviderErrorClassifier.isTransientRetryable(outcome.kind) &&
                 retries < maxTransientRetries
             ) {
@@ -331,7 +349,10 @@ class AutoAssistantOrchestrator(
             if (partial.isNotEmpty()) {
                 AttemptOutcome.PartialFailed(partial.toString(), kind, msg)
             } else {
-                AttemptOutcome.Failed(kind, msg)
+                AttemptOutcome.Failed(
+                    kind, msg,
+                    retryAfterSeconds = (e as? ProviderCallException)?.retryAfterSeconds
+                )
             }
         }
     }
@@ -364,7 +385,8 @@ class AutoAssistantOrchestrator(
         ) : AttemptOutcome
         data class Failed(
             val kind: ProviderFailureKind,
-            val messageAr: String
+            val messageAr: String,
+            val retryAfterSeconds: Long? = null
         ) : AttemptOutcome
     }
 }

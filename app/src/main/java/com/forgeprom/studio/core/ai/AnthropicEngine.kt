@@ -2,11 +2,14 @@ package com.forgeprom.studio.core.ai
 
 import com.forgeprom.studio.core.security.ApiKeyStore
 import com.forgeprom.studio.core.settings.AppSettings
+import com.forgeprom.studio.core.settings.UsageCounterSink
 import com.forgeprom.studio.domain.EndpointPolicy
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.onCompletion
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.Request
@@ -18,7 +21,10 @@ import org.json.JSONObject
  * Anthropic Messages provider, added through the same consent/key boundary as
  * other cloud providers. No SDK: the endpoint can also be a compatible proxy.
  */
-class AnthropicEngine(private val apiKeyStore: ApiKeyStore) : AiEngine {
+class AnthropicEngine(
+    private val apiKeyStore: ApiKeyStore,
+    private val usageCounters: UsageCounterSink? = null
+) : AiEngine {
     override val id = "cloud.anthropic"
     override val label = "Anthropic Claude (سحابي اختياري)"
     override val isLocal = false
@@ -46,7 +52,10 @@ class AnthropicEngine(private val apiKeyStore: ApiKeyStore) : AiEngine {
                 val response = execute(body(request, stream = false), stream = false)
                 val root = response.use { resp ->
                     val text = resp.body.readBounded()
-                    require(resp.isSuccessful) { providerError(resp.code) }
+                    if (!resp.isSuccessful) throw ProviderErrorClassifier.exceptionForHttp(
+                        resp.code, text.take(500), resp.header("Retry-After"),
+                        resp.header("request-id") ?: resp.header("X-Request-Id")
+                    )
                     JSONObject(text)
                 }
                 val content = root.optJSONArray("content") ?: JSONArray()
@@ -57,12 +66,15 @@ class AnthropicEngine(private val apiKeyStore: ApiKeyStore) : AiEngine {
                     }
                 }.also { require(it.isNotBlank()) { "لم يُرجع المزوّد نصاً." } }
             }
-        }
+        }.also { usageCounters?.record(id, label, success = it.isSuccess) }
 
     override fun stream(request: GenerationRequest): Flow<GenerationEvent> = flow {
         val response = execute(body(request, stream = true), stream = true)
         response.use { resp ->
-            require(resp.isSuccessful) { providerError(resp.code) }
+            if (!resp.isSuccessful) throw ProviderErrorClassifier.exceptionForHttp(
+                resp.code, resp.body.readBounded().take(500), resp.header("Retry-After"),
+                resp.header("request-id") ?: resp.header("X-Request-Id")
+            )
             val source = requireNotNull(resp.body).source()
             val full = StringBuilder()
             while (!source.exhausted()) {
@@ -77,7 +89,11 @@ class AnthropicEngine(private val apiKeyStore: ApiKeyStore) : AiEngine {
             require(full.isNotEmpty()) { "لم يُرجع المزوّد نصاً." }
             emit(GenerationEvent.Completed(full.toString()))
         }
-    }.flowOn(Dispatchers.IO)
+    }.flowOn(Dispatchers.IO).onCompletion { cause ->
+        if (cause !is CancellationException) {
+            usageCounters?.record(id, label, success = cause == null)
+        }
+    }
 
     private fun execute(payload: JSONObject, stream: Boolean): okhttp3.Response {
         val key = apiKeyStore.anthropicKey()
@@ -126,12 +142,6 @@ class AnthropicEngine(private val apiKeyStore: ApiKeyStore) : AiEngine {
         Result.failure(UnsupportedOperationException(
             "تحليل الصور عبر Anthropic غير مدعوم في هذه النسخة — استخدم Gemini."
         ))
-
-    private fun providerError(code: Int): String = when (code) {
-        401, 403 -> "تحقّق من مفتاح Anthropic."
-        429 -> "بلغت حد الطلبات."
-        else -> "فشل Anthropic (HTTP $code)"
-    }
 
     private companion object {
         const val DEFAULT_SYSTEM = "You generate professional coding PROMPTS (not code) for AI code platforms. " +

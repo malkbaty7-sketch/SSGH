@@ -9,9 +9,10 @@ object SemanticContext {
         .lines().flatMap { it.trim().chunked(300) }.filter { it.isNotBlank() }
 
     fun request(brief: String, candidates: List<String>) = GenerationRequest(
-        instruction = "Scene brief:\n$brief\n\nPassages:\n" + candidates.mapIndexed { idx, passage ->
-            "${idx + 1}: $passage"
-        }.joinToString("\n"), goal = "story context selection", tech = "", storyRetrieval = true
+        instruction = "Scene brief:\n$brief\n\n" + ImportedContentGuard.wrap(
+            "مقتطفات قصة مرقمة",
+            candidates.mapIndexed { idx, passage -> "${idx + 1}: $passage" }.joinToString("\n")
+        ), goal = "story context selection", tech = "", storyRetrieval = true
     )
 
     fun select(response: String, candidates: List<String>): String {

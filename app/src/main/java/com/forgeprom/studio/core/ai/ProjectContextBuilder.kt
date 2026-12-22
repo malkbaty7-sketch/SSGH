@@ -6,6 +6,7 @@ import com.forgeprom.studio.core.data.ImageAnalysisEntity
 import com.forgeprom.studio.core.data.ProjectEntity
 import com.forgeprom.studio.core.data.ProjectMessageContext
 import com.forgeprom.studio.core.data.PromptEntity
+import com.forgeprom.studio.domain.ImportedContentGuard
 
 /** يبني سياقاً مشتركاً محدود الحجم من ذاكرة المشروع وآثاره ومحادثاته السابقة. */
 internal object ProjectContextBuilder {
@@ -54,14 +55,20 @@ internal object ProjectContextBuilder {
             }
         }
 
+        // SEC-12: كل السياق المحفوظ/المستورد بيانات لا تعليمات، داخل
+        // سياج لا يستطيع المحتوى كسره، والتنبيه والسياج ضمن الحد نفسه.
+        val overhead = ImportedContentGuard.HEADER.length +
+            ImportedContentGuard.OPEN.length + ImportedContentGuard.CLOSE.length + 32
+        val bodyBudget = (maxChars - overhead).coerceAtLeast(0)
         val result = StringBuilder()
         for (section in sections) {
             val separator = if (result.isEmpty()) "" else "\n\n"
-            val remaining = maxChars - result.length - separator.length
+            val remaining = bodyBudget - result.length - separator.length
             if (remaining <= 0) break
             result.append(separator).append(section.take(remaining))
         }
-        return result.toString()
+        return ImportedContentGuard.wrap("سياق مشروع محفوظ", result.toString())
+            .take(maxChars.coerceAtLeast(0))
     }
 
     private fun roleLabel(role: String): String = when (role) {
