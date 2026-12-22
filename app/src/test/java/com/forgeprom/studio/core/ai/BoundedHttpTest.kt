@@ -1,5 +1,6 @@
 package com.forgeprom.studio.core.ai
 
+import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.coroutines.runBlocking
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -12,9 +13,18 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
 import java.io.IOException
 import java.util.concurrent.atomic.AtomicInteger
 
+/**
+ * Robolectric مطلوب لأن اختبار الاتصال يمر عبر ProviderConnector.parseModelIds
+ * الذي يستخدم org.json الخاص بأندرويد؛ بدونه يعمل الاختبار على stub يرمي
+ * استثناءً يبتلعه runCatching فتعود قائمة النماذج فارغة رغم نجاح الاتصال.
+ */
+@RunWith(AndroidJUnit4::class)
+@Config(sdk = [34])
 class BoundedHttpTest {
 
     @Test
