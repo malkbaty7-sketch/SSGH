@@ -3,14 +3,11 @@ package com.forgeprom.studio.core.cinematic
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.forgeprom.studio.core.AppContainer
-import com.forgeprom.studio.core.ai.GenerationRequest
 import com.forgeprom.studio.domain.CinematicContinuityChecker
 import com.forgeprom.studio.domain.CinematicDocument
-import com.forgeprom.studio.domain.CinematicEpisode
 import com.forgeprom.studio.domain.CinematicOptions
 import com.forgeprom.studio.domain.CinematicProductionPipeline
 import com.forgeprom.studio.domain.CinematicPromptComposer
-import com.forgeprom.studio.domain.CinematicScene
 import com.forgeprom.studio.core.data.StoryBookEntity
 import com.forgeprom.studio.core.data.EditorFileEntity
 import com.forgeprom.studio.domain.TextDiff

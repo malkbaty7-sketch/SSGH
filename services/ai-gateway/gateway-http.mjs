@@ -9,9 +9,29 @@ const REQUEST_ID = /^[A-Za-z0-9._-]{1,128}$/;
 
 export function createGateway({
   authenticate, takeQuota, jobs, usage, story, storyModule, billing, webSearch, openAiModel,
-  readiness = [], logger = console, clock = Date.now
+  readiness = [], logger = console, clock = Date.now,
+  authFailureLimit = 30, authWindowMs = 5 * 60_000, readLimitPerMinute = 120
 }) {
   let active = 0;
+  // حد محاولات مصادقة فاشلة لكل IP وحد قراءة لكل حساب: نوافذ ثابتة بسيطة
+  // بذاكرة محدودة (تُقلم الخرائط عند تجاوز سقفها).
+  const authFailures = new Map();
+  const readCounts = new Map();
+  function windowHit(map, key, limit, windowMs) {
+    const now = clock();
+    if (map.size > 10_000) {
+      for (const [k, v] of map) if (now - v.start >= windowMs) map.delete(k);
+    }
+    let entry = map.get(key);
+    if (!entry || now - entry.start >= windowMs) {
+      entry = { start: now, count: 0 };
+      map.set(key, entry);
+    }
+    entry.count++;
+    return entry.count > limit
+      ? Math.max(1, Math.ceil((entry.start + windowMs - now) / 1000))
+      : 0;
+  }
   const metrics = { accepted: 0, upstreamFailures: 0, completed: 0, upstreamLatencyMs: 0 };
 
   function log(event) {
@@ -48,8 +68,23 @@ export function createGateway({
       return send(res, ready ? 200 : 503, { ready, checks });
     }
     const account = authenticate(req.headers.authorization);
-    if (!account) return send(res, 401, { error: 'Unauthorized' });
+    if (!account) {
+      const retryAfter = windowHit(
+        authFailures, req.socket?.remoteAddress ?? 'unknown', authFailureLimit, authWindowMs
+      );
+      if (retryAfter) {
+        return send(res, 429, { error: 'Too many failed authentication attempts' },
+          { 'Retry-After': String(retryAfter) });
+      }
+      return send(res, 401, { error: 'Unauthorized' });
+    }
     accountKey = account.key;
+    if (req.method === 'GET') {
+      const retryAfter = windowHit(readCounts, account.key, readLimitPerMinute, 60_000);
+      if (retryAfter) {
+        return send(res, 429, { error: 'Read limit reached' }, { 'Retry-After': String(retryAfter) });
+      }
+    }
     if (req.method === 'GET' && req.url === '/metrics') {
       return account.admin ? send(res, 200, { ...metrics, active }) : send(res, 403, { error: 'Forbidden' });
     }

@@ -9,6 +9,7 @@ import java.io.ByteArrayOutputStream
 
 object PdfExcerpt {
     private const val MAX_BYTES = 8 * 1024 * 1024
+    private const val MAX_TEXT_CHARS = 10_000_000
 
     fun read(context: Context, input: InputStream, limit: Int): String =
         extract(context, input, fullBook = false).trim().take(limit)
@@ -31,11 +32,20 @@ object PdfExcerpt {
         return PDDocument.load(bytes).use { document ->
             require(!document.isEncrypted)
             require(!fullBook || document.numberOfPages <= 300)
-            PDFTextStripper().apply {
-                startPage = 1
-                endPage = if (fullBook) document.numberOfPages else 5
-                sortByPosition = true
-            }.getText(document)
+            // استخراج صفحة صفحة مع حد إجمالي، حتى لا يوسّع PDF مضغوط
+            // النص الذاكرة بلا حد رغم حد حجم الإدخال.
+            val lastPage = if (fullBook) document.numberOfPages else minOf(5, document.numberOfPages)
+            val text = StringBuilder()
+            for (page in 1..lastPage) {
+                val stripper = PDFTextStripper().apply {
+                    startPage = page
+                    endPage = page
+                    sortByPosition = true
+                }
+                text.append(stripper.getText(document))
+                require(text.length <= MAX_TEXT_CHARS) { "نص PDF المستخرج أكبر من الحد المسموح." }
+            }
+            text.toString()
         }
     }
 }

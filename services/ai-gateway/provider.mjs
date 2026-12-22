@@ -1,5 +1,27 @@
 const MAX_LINE = 1024 * 1024;
 
+/**
+ * قراءة JSON من مزود بحد بايتات إجمالي، بدل response.json() غير المحدودة
+ * التي قد تستنزف ذاكرة البوابة برد ضخم أو معطوب.
+ */
+export async function readBoundedJson(response, maxBytes = 2 * 1024 * 1024) {
+  if (!response.body?.getReader) return response.json();
+  const reader = response.body.getReader();
+  const chunks = [];
+  let total = 0;
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > maxBytes) {
+      await reader.cancel();
+      throw new Error('Upstream response too large');
+    }
+    chunks.push(value);
+  }
+  return JSON.parse(Buffer.concat(chunks).toString('utf8'));
+}
+
 function upstreamRequest(messages, { OPENAI_API_KEY, OPENAI_MODEL } = process.env, stream = false) {
   return fetch('https://api.openai.com/v1/chat/completions', {
     method: 'POST', redirect: 'error', signal: AbortSignal.timeout(45_000),
@@ -16,7 +38,7 @@ function upstreamRequest(messages, { OPENAI_API_KEY, OPENAI_MODEL } = process.en
 export async function generate(messages, env = process.env) {
   const upstream = await upstreamRequest(messages, env, false);
   if (!upstream.ok) { await upstream.body?.cancel(); throw new Error('Upstream error'); }
-  return upstream.json();
+  return readBoundedJson(upstream);
 }
 
 /** Extract text deltas from an OpenAI-compatible SSE `data:` payload. */
@@ -42,9 +64,11 @@ export async function consumeEventStream(body, onText, onUsage = () => {}) {
   const decoder = new TextDecoder();
   let buffered = '';
   let eventLines = [];
+  let eventBytes = 0;
   async function flush() {
     const data = eventLines.join('\n');
     eventLines = [];
+    eventBytes = 0;
     if (!data.startsWith('data:')) return false;
     const payload = data.slice(5).trim();
     if (payload !== '[DONE]') {
@@ -68,7 +92,11 @@ export async function consumeEventStream(body, onText, onUsage = () => {}) {
       buffered = buffered.slice(newline + 1);
       if (line === '') {
         if (await flush()) { await reader.cancel(); return; }
-      } else eventLines.push(line);
+      } else {
+        eventBytes += line.length + 1;
+        if (eventBytes > MAX_LINE) throw new Error('Upstream event too large');
+        eventLines.push(line);
+      }
     }
   }
   if (buffered) eventLines.push(buffered.replace(/\r$/, ''));

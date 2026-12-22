@@ -1,7 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { Pool } from 'pg';
+import { assertSafeDatabaseUrl } from './db-url.mjs';
 
 export function createJobs(connectionString, { pool } = {}) {
+  if (!pool) assertSafeDatabaseUrl(connectionString);
   const db = pool ?? new Pool({ connectionString, max: 4, connectionTimeoutMillis: 2000, statement_timeout: 5000 });
   if (!pool) db.on('error', () => console.error('Job database connection failed'));
   return {

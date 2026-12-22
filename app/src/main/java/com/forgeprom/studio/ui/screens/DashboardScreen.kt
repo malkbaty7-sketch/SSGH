@@ -25,7 +25,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -76,8 +76,8 @@ fun DashboardScreen(
     onCinematicStudio: () -> Unit = {}
 ) {
     var retry by remember { mutableStateOf(0) }
-    val hubState by container.providerConnections.state.collectAsState()
-    val metricsMap by container.providerMetrics.metrics.collectAsState()
+    val hubState by container.providerConnections.state.collectAsStateWithLifecycle()
+    val metricsMap by container.providerMetrics.metrics.collectAsStateWithLifecycle()
     val source = remember(container) { container.db.activityDao().recent(10) }
     val load by observeScreenData(source, retry)
     val stats by produceState(DashboardStats(), container, retry) {

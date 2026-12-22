@@ -16,6 +16,21 @@ class SceneJobCodecTest {
     }
 
     @Test
+    fun `job round trip keeps original gateway origin`() {
+        val job = QueuedSceneJob(
+            jobId, 42L, "مشهد", 1_700_000_000_000L,
+            gatewayBaseUrl = "https://gateway.example.com/v1"
+        )
+        assertEquals(job, SceneJobCodec.decodeJob(SceneJobCodec.encodeJob(job)))
+    }
+
+    @Test
+    fun `legacy job without gateway origin decodes blank so worker cancels offline`() {
+        val legacy = """{"jobId":"$jobId","promptId":5,"title":"مشهد","savedAt":1}"""
+        assertEquals("", SceneJobCodec.decodeJob(legacy)?.gatewayBaseUrl)
+    }
+
+    @Test
     fun `job rejects malformed ids and prompts`() {
         assertNull(SceneJobCodec.decodeJob(null))
         assertNull(SceneJobCodec.decodeJob("{}"))

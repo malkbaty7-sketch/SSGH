@@ -1,6 +1,7 @@
 package com.forgeprom.studio.ui.screens
 
-import android.widget.Toast
+import com.forgeprom.studio.ui.components.showAppNotice
+
 import kotlinx.coroutines.CancellationException
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
@@ -150,7 +151,7 @@ fun ProjectDetailScreen(
                         analysisSummaries = analyses.map { it.summary }
                     )
                     com.forgeprom.studio.core.util.Exporter.copyToClipboard(briefContext, md)
-                    android.widget.Toast.makeText(briefContext, "تم نسخ تقرير المشروع بصيغة Markdown", android.widget.Toast.LENGTH_SHORT).show()
+                    briefContext.showAppNotice("تم نسخ تقرير المشروع بصيغة Markdown")
                 },
                 modifier = Modifier.fillMaxWidth()
             ) {
@@ -221,11 +222,7 @@ fun ProjectDetailScreen(
                         Text(p.title, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
                         IconButton(onClick = {
                             val copied = Exporter.copyToClipboard(context, p.content)
-                            Toast.makeText(
-                                context,
-                                if (copied) copiedMessage else copyFailedMessage,
-                                Toast.LENGTH_SHORT
-                            ).show()
+                            context.showAppNotice(if (copied) copiedMessage else copyFailedMessage)
                         }) { Icon(Icons.Outlined.ContentCopy, contentDescription = "نسخ الموجه") }
                         IconButton(onClick = {
                             val res = Exporter.export(context, p.title, p.content, "md")

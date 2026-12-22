@@ -5,9 +5,9 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -36,7 +36,7 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
@@ -67,7 +67,7 @@ import kotlinx.coroutines.withContext
 
 @Composable
 fun CinematicStudioScreen(container: AppContainer, viewModel: CinematicStudioViewModel) {
-    val state by viewModel.state.collectAsState()
+    val state by viewModel.state.collectAsStateWithLifecycle()
     val selected = state.selected
     val clipboard = LocalClipboardManager.current
     val context = LocalContext.current
@@ -141,16 +141,21 @@ fun CinematicStudioScreen(container: AppContainer, viewModel: CinematicStudioVie
         mutableStateOf(selected?.document)
     }
 
-    Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+    LazyColumn(
+        Modifier.fillMaxSize().padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
+      item {
+        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Text("استوديو الإنتاج السينمائي", style = MaterialTheme.typography.headlineSmall)
         Text(
             "حوّل فكرة أو رواية إلى حزمة مشروع قابلة للتحرير: عالم وشخصيات ومواقع وحلقات ومشاهد ولقطات وبرومبتات صورة/فيديو/إطار أول وصوت منفصل. لا ينشئ التطبيق ملفات فيديو أو صوراً أو صوتاً فعلياً.",
             style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant
         )
 
+        }
+      }
+      item {
         Section("مشروع جديد أو استكمال") {
             OutlinedTextField(title, { title = it.take(200) }, Modifier.fillMaxWidth(), label = { Text("عنوان المشروع") }, singleLine = true)
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -226,6 +231,8 @@ fun CinematicStudioScreen(container: AppContainer, viewModel: CinematicStudioVie
             if (state.engineNote.isNotBlank()) Text(state.engineNote, style = MaterialTheme.typography.bodySmall)
         }
 
+      }
+      item {
         Section("مشاريعك السينمائية · محفوظة محلياً") {
             if (state.loading) CircularProgressIndicator()
             if (!state.loading && state.projects.isEmpty()) Text("لا توجد مشاريع سينمائية بعد. ابدأ بسطر واحد أو استورد نصاً من مكتبة الكتب والصقه هنا.")
@@ -246,7 +253,10 @@ fun CinematicStudioScreen(container: AppContainer, viewModel: CinematicStudioVie
             }
         }
 
-        if (selected != null && editedDocument != null) {
+      }
+      if (selected != null && editedDocument != null) {
+        item {
+          Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
             val doc = editedDocument!!
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(onClick = { viewModel.updateDocument(doc) }, enabled = !state.busy, modifier = Modifier.weight(1f)) { Text("حفظ التعديلات") }
@@ -400,7 +410,9 @@ fun CinematicStudioScreen(container: AppContainer, viewModel: CinematicStudioVie
                 if (report.warnings.isEmpty()) Text("لا توجد تحذيرات بحسب الفحوص المحدودة الحالية.")
                 report.warnings.forEach { Text("⚠ $it", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
             }
+          }
         }
+      }
     }
 
     if (editRequest != null && editedDocument != null) {

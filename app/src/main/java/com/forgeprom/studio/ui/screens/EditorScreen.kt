@@ -1,8 +1,10 @@
 package com.forgeprom.studio.ui.screens
 
-import android.widget.Toast
+import com.forgeprom.studio.ui.components.showAppNotice
+
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.minimumInteractiveComponentSize
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -23,7 +25,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -59,8 +61,8 @@ fun EditorScreen(
     promptId: Long,
     onDone: () -> Unit
 ) {
-    val state by viewModel.state.collectAsState()
-    val versions by viewModel.versions.collectAsState()
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    val versions by viewModel.versions.collectAsStateWithLifecycle()
     val context = LocalContext.current
 
     LaunchedEffect(promptId) { viewModel.load(promptId) }
@@ -276,7 +278,7 @@ fun EditorScreen(
                 enabled = state.title.isNotBlank() && field.text.isNotBlank(),
                 onClick = {
                     viewModel.save {
-                        Toast.makeText(context, "تم الحفظ", Toast.LENGTH_SHORT).show()
+                        context.showAppNotice("تم الحفظ")
                         onDone()
                     }
                 }
@@ -286,7 +288,7 @@ fun EditorScreen(
             }
             OutlinedButton(onClick = {
                 if (Exporter.copyToClipboard(context, field.text))
-                    Toast.makeText(context, "تم النسخ إلى الحافظة", Toast.LENGTH_SHORT).show()
+                    context.showAppNotice("تم النسخ إلى الحافظة")
             }) { Text("نسخ") }
             if (versions.isNotEmpty()) {
                 OutlinedButton(onClick = { showVersions = true }) {
@@ -296,7 +298,7 @@ fun EditorScreen(
             OutlinedButton(onClick = {
                 val res = Exporter.export(context, state.title, field.text, "md")
                 res.onSuccess { uri -> Exporter.share(context, uri, "text/markdown", "مشاركة الموجه") }
-                    .onFailure { Toast.makeText(context, "فشل التصدير", Toast.LENGTH_SHORT).show() }
+                    .onFailure { context.showAppNotice("فشل التصدير") }
             }) { Text("تصدير MD") }
             OutlinedButton(onClick = {
                 val payload = PromptFile.encode(
@@ -313,7 +315,7 @@ fun EditorScreen(
                     .onSuccess { uri ->
                         Exporter.share(context, uri, "application/json", "مشاركة ملف الموجّه")
                     }
-                    .onFailure { Toast.makeText(context, "فشل التصدير", Toast.LENGTH_SHORT).show() }
+                    .onFailure { context.showAppNotice("فشل التصدير") }
             }) { Text("تصدير .forgeprom") }
         }
     }
@@ -445,7 +447,7 @@ internal fun SmartEditDialog(
                     )
                     Text("إجراءات سريعة")
                     com.forgeprom.studio.domain.CinematicAction.entries.forEach { action ->
-                        androidx.compose.material3.FilterChip(
+                        androidx.compose.material3.FilterChip(modifier = Modifier.minimumInteractiveComponentSize(), 
                             selected = direction == action.direction,
                             enabled = !busy && edit.selection.length <= 8_000,
                             onClick = { direction = action.direction; error = null },

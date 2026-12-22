@@ -1,4 +1,6 @@
 import { Pool } from 'pg';
+import { assertSafeDatabaseUrl } from './db-url.mjs';
+import { readBoundedJson } from './provider.mjs';
 
 export function splitChapter(text) {
   const chars = [...text.trim()];
@@ -24,6 +26,7 @@ export function embeddingVectors(data, count) {
 }
 
 export function createStory(connectionString, apiKey) {
+  assertSafeDatabaseUrl(connectionString);
   const db = new Pool({ connectionString, max: 4, connectionTimeoutMillis: 2000, statement_timeout: 5000 });
   db.on('error', () => console.error('Story database connection failed'));
   async function embed(input) {
@@ -33,7 +36,7 @@ export function createStory(connectionString, apiKey) {
       body: JSON.stringify({ model: 'text-embedding-3-small', dimensions: 1536, input })
     });
     if (!response.ok) { await response.body?.cancel(); throw new Error('Embedding provider unavailable'); }
-    return embeddingVectors((await response.json()).data, input.length);
+    return embeddingVectors((await readBoundedJson(response, 16 * 1024 * 1024)).data, input.length);
   }
   return {
     async index(account, book, chapter, chunks) {

@@ -220,7 +220,7 @@ print subtotal + 2
 
 ## الأصول البصرية
 
-- الأيقونة التكيفية في `res/mipmap-*` مع خلفية `@color/ic_launcher_background`، وأيقونة المتجر في `app/src/main/ic_launcher-playstore.png`.
+- الأيقونة التكيفية في `res/mipmap-anydpi-v26` مع خلفية `@color/ic_launcher_background` وواجهة `ic_launcher_foreground.png` بكل كثافة (minSdk 26، فلا أيقونات PNG قديمة).
 - الأصول المصدرية عالية الدقة تُحفظ خارج git في `icon-work/` (مستثناة).
 
 

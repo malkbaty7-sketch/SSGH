@@ -2,9 +2,8 @@ package com.forgeprom.studio.ui.screens
 
 import com.forgeprom.studio.ui.components.ActionGroup
 import com.forgeprom.studio.ui.components.PrimaryActionButton
-import com.forgeprom.studio.ui.components.ScreenHeading
-import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.minimumInteractiveComponentSize
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -17,12 +16,10 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import com.forgeprom.studio.ui.i18n.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -43,7 +40,6 @@ import com.forgeprom.studio.core.settings.AppSettings
 import com.forgeprom.studio.core.settings.LanguageStore
 import com.forgeprom.studio.core.settings.PromptLanguage
 import com.forgeprom.studio.core.settings.ThemeMode
-import com.forgeprom.studio.domain.EndpointPolicy
 import com.forgeprom.studio.ui.components.PhaseNote
 import com.forgeprom.studio.ui.components.SectionCard
 import com.forgeprom.studio.ui.components.StatusChip
@@ -58,44 +54,29 @@ import androidx.compose.material.icons.outlined.Code
 import androidx.compose.material.icons.outlined.Cloud
 import androidx.compose.material.icons.outlined.Key
 import androidx.compose.material.icons.outlined.Verified
-import androidx.compose.material.icons.outlined.Save
-import androidx.compose.material.icons.outlined.Tune
 
 /**
  * R11 — الإعدادات: الثيم، لغة الموجه، بوابة الموافقة، المفاتيح المشفرة، تشخيص الميزات.
  */
 @Composable
-fun SettingsScreen(container: AppContainer, onBackup: () -> Unit, onAbout: () -> Unit, onSignOut: () -> Unit = {}) {
-    val settings by container.settings.settings.collectAsState(initial = AppSettings())
+fun SettingsScreen(
+    container: AppContainer,
+    onBackup: () -> Unit,
+    onAbout: () -> Unit,
+    onSignOut: () -> Unit = {},
+    onOpenModels: () -> Unit = {}
+) {
+    val settings by container.settings.settings.collectAsStateWithLifecycle(initial = AppSettings())
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
 
-    var geminiKey by remember { mutableStateOf("") }
-    var openAiKey by remember { mutableStateOf("") }
-    var anthropicKey by remember { mutableStateOf("") }
-    var baseUrl by remember { mutableStateOf(container.apiKeys.openAiBaseUrl()) }
-    var anthropicBaseUrl by remember { mutableStateOf(container.apiKeys.anthropicBaseUrl()) }
-    var anthropicBaseUrlError by remember { mutableStateOf<String?>(null) }
-    var baseUrlError by remember { mutableStateOf<String?>(null) }
-    var billingRevision by remember { mutableStateOf(0) }
-    var model by remember { mutableStateOf(container.apiKeys.openAiModel()) }
-    var anthropicModel by remember { mutableStateOf(container.apiKeys.anthropicModel()) }
     var showSignOutConfirmation by remember { mutableStateOf(false) }
-
-    LaunchedEffect(Unit) {
-        baseUrl = container.apiKeys.openAiBaseUrl()
-        model = container.apiKeys.openAiModel()
-        anthropicBaseUrl = container.apiKeys.anthropicBaseUrl()
-        anthropicModel = container.apiKeys.anthropicModel()
-    }
 
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        ScreenHeading("الإعدادات", icon = Icons.Outlined.Tune)
-
-        key(settings.cloudConsent, billingRevision) {
+        key(settings.cloudConsent) {
             GatewayInvoices(container, settings.cloudConsent)
             GatewayUsage(container, settings.cloudConsent)
         }
@@ -107,7 +88,7 @@ fun SettingsScreen(container: AppContainer, onBackup: () -> Unit, onAbout: () ->
                     ThemeMode.LIGHT to "فاتح",
                     ThemeMode.DARK to "داكن"
                 ).forEach { (m, label) ->
-                    FilterChip(
+                    FilterChip(modifier = Modifier.minimumInteractiveComponentSize(), 
                         selected = settings.themeMode == m,
                         onClick = { scope.launch { container.settings.setThemeMode(m) } },
                         label = { Text(label) }
@@ -125,7 +106,7 @@ fun SettingsScreen(container: AppContainer, onBackup: () -> Unit, onAbout: () ->
                     PromptLanguage.EN to "English",
                     PromptLanguage.DUAL to "ثنائي"
                 ).forEach { (l, label) ->
-                    FilterChip(
+                    FilterChip(modifier = Modifier.minimumInteractiveComponentSize(), 
                         selected = settings.promptLanguage == l,
                         onClick = { scope.launch { container.settings.setPromptLanguage(l) } },
                         label = { Text(label) }
@@ -147,96 +128,23 @@ fun SettingsScreen(container: AppContainer, onBackup: () -> Unit, onAbout: () ->
                 Switch(
                     checked = settings.cloudConsent,
                     modifier = Modifier.semantics { contentDescription = "السماح بإرسال المحتوى إلى الخدمات السحابية" },
-                    onCheckedChange = { scope.launch { container.settings.setCloudConsent(it) } }
+                    onCheckedChange = { granted ->
+                        if (!granted) container.pendingScenes.cancelAllJobs()
+                        scope.launch { container.settings.setCloudConsent(granted) }
+                    }
                 )
             }
         }
 
-        SectionCard("مفاتيح API (تُحفظ مشفّرة على الجهاز)", icon = Icons.Outlined.Key) {
-            OutlinedTextField(
-                value = geminiKey,
-                onValueChange = { geminiKey = it },
-                label = { Text("مفتاح Gemini") },
-                modifier = Modifier.fillMaxWidth()
-            )
-            OutlinedTextField(
-                value = openAiKey,
-                onValueChange = { openAiKey = it },
-                label = { Text("مفتاح OpenAI أو مزود متوافق") },
-                modifier = Modifier.fillMaxWidth()
-            )
-            OutlinedTextField(
-                value = anthropicKey,
-                onValueChange = { anthropicKey = it },
-                label = { Text("مفتاح Anthropic Claude") },
-                modifier = Modifier.fillMaxWidth()
-            )
-            OutlinedTextField(
-                value = anthropicBaseUrl,
-                onValueChange = { anthropicBaseUrl = it; anthropicBaseUrlError = null },
-                label = { Text("عنوان Anthropic الأساسي") },
-                isError = anthropicBaseUrlError != null,
-                supportingText = {
-                    Text(anthropicBaseUrlError ?: "HTTPS إلزامي. HTTP مسموح فقط للتطوير المحلي.")
-                },
-                modifier = Modifier.fillMaxWidth()
-            )
-            OutlinedTextField(
-                value = anthropicModel,
-                onValueChange = { anthropicModel = it },
-                label = { Text("اسم نموذج Anthropic") },
-                modifier = Modifier.fillMaxWidth()
-            )
-            OutlinedTextField(
-                value = baseUrl,
-                onValueChange = { baseUrl = it; baseUrlError = null },
-                label = { Text("عنوان المزود الأساسي") },
-                isError = baseUrlError != null,
-                supportingText = {
-                    Text(baseUrlError ?: "HTTPS إلزامي. HTTP مسموح فقط للتطوير المحلي.")
-                },
-                modifier = Modifier.fillMaxWidth()
-            )
-            OutlinedTextField(
-                value = model,
-                onValueChange = { model = it },
-                label = { Text("اسم النموذج") },
-                modifier = Modifier.fillMaxWidth()
-            )
-            PrimaryActionButton(onClick = {
-                val policyError = EndpointPolicy.validateBaseUrl(baseUrl)
-                val anthropicPolicyError = EndpointPolicy.validateBaseUrl(anthropicBaseUrl)
-                if (policyError != null) {
-                    baseUrlError = policyError
-                    return@PrimaryActionButton
-                }
-                if (anthropicPolicyError != null) {
-                    anthropicBaseUrlError = anthropicPolicyError
-                    return@PrimaryActionButton
-                }
-                baseUrlError = null
-                anthropicBaseUrlError = null
-                if (geminiKey.isNotBlank()) container.apiKeys.setGeminiKey(geminiKey.trim())
-                if (openAiKey.isNotBlank()) container.apiKeys.setOpenAiKey(openAiKey.trim())
-                if (anthropicKey.isNotBlank()) container.apiKeys.setAnthropicKey(anthropicKey.trim())
-                container.apiKeys.setOpenAiBaseUrl(baseUrl.trim())
-                container.apiKeys.setOpenAiModel(model.trim())
-                container.apiKeys.setAnthropicBaseUrl(anthropicBaseUrl.trim())
-                container.apiKeys.setAnthropicModel(anthropicModel.trim())
-                geminiKey = ""
-                openAiKey = ""
-                anthropicKey = ""
-                billingRevision++
-                Toast.makeText(context, "تم الحفظ المشفر", Toast.LENGTH_SHORT).show()
-            }) {
-                Icon(Icons.Outlined.Save, contentDescription = null)
-                Text("حفظ", modifier = Modifier.padding(start = 8.dp))
-            }
+        SectionCard("المحركات والمزودون والمفاتيح", icon = Icons.Outlined.Key) {
             Text(
-                "لا تُعرض المفاتيح المحفوظة — الحقول فارغة افتراضياً. اتركها فارغة للاحتفاظ بالقيم الحالية.",
+                "مفاتيح API وعناوين المزودين والنماذج تُدار الآن من وجهة واحدة: مركز المحركات والمزودين والمفاتيح.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+            OutlinedButton(onClick = onOpenModels, modifier = Modifier.fillMaxWidth()) {
+                Text("فتح مركز المحركات والمزودين والمفاتيح")
+            }
         }
 
         SectionCard("تشخيص الميزات (سجل صادق)", icon = Icons.Outlined.Verified) {
@@ -296,7 +204,7 @@ private fun LanguageSection() {
                 LanguageStore.AR to stringResource(R.string.language_arabic),
                 LanguageStore.EN to stringResource(R.string.language_english)
             ).forEach { (code, label) ->
-                FilterChip(
+                FilterChip(modifier = Modifier.minimumInteractiveComponentSize(), 
                     selected = current == code,
                     onClick = {
                         if (current != code) {

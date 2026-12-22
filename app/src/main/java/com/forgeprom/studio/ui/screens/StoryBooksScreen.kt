@@ -1,5 +1,7 @@
 package com.forgeprom.studio.ui.screens
 
+import com.forgeprom.studio.ui.components.showAppNotice
+
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -23,7 +25,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -48,7 +50,7 @@ import java.util.Locale
  */
 @Composable
 fun StoryBooksScreen(container: AppContainer, viewModel: StoryBooksViewModel) {
-    val state by viewModel.state.collectAsState()
+    val state by viewModel.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
     var pendingUri by remember { mutableStateOf<android.net.Uri?>(null) }
     var pendingPdf by remember { mutableStateOf(true) }
@@ -180,7 +182,7 @@ fun StoryBooksScreen(container: AppContainer, viewModel: StoryBooksViewModel) {
                             container.storyBibles.load(book.id)
                         )
                         com.forgeprom.studio.core.util.Exporter.copyToClipboard(context, md)
-                        android.widget.Toast.makeText(context, "تم نسخ مرجع القصة بصيغة Markdown", android.widget.Toast.LENGTH_SHORT).show()
+                        context.showAppNotice("تم نسخ مرجع القصة بصيغة Markdown")
                     }) { LocalizedText("نسخ Markdown") }
                 }
             },

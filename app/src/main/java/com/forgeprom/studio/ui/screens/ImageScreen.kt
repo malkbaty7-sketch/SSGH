@@ -7,6 +7,7 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.minimumInteractiveComponentSize
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -26,7 +27,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import com.forgeprom.studio.ui.i18n.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -57,7 +58,7 @@ import kotlinx.coroutines.withContext
  */
 @Composable
 fun ImageScreen(container: AppContainer, generationViewModel: GenerationViewModel, onUseAnalysis: () -> Unit) {
-    val settings by container.settings.settings.collectAsState(initial = AppSettings())
+    val settings by container.settings.settings.collectAsStateWithLifecycle(initial = AppSettings())
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
@@ -87,10 +88,10 @@ fun ImageScreen(container: AppContainer, generationViewModel: GenerationViewMode
         )
 
         ActionGroup {
-            FilterChip(selected = !cloudMode, enabled = !busy, onClick = {
+            FilterChip(modifier = Modifier.minimumInteractiveComponentSize(), selected = !cloudMode, enabled = !busy, onClick = {
                 cloudMode = false; result = null; error = null
             }, label = { Text("محلي دون اتصال") })
-            FilterChip(selected = cloudMode, enabled = !busy, onClick = {
+            FilterChip(modifier = Modifier.minimumInteractiveComponentSize(), selected = cloudMode, enabled = !busy, onClick = {
                 cloudMode = true; result = null; error = null
             }, label = { Text("Gemini سحابي") })
         }
@@ -128,8 +129,12 @@ fun ImageScreen(container: AppContainer, generationViewModel: GenerationViewMode
                         }
                         val analysis = if (useCloud) {
                             container.engines.cloudGate().getOrThrow()
-                            val mime = context.contentResolver.getType(uri) ?: "image/jpeg"
-                            container.engines.engineById("cloud.gemini").analyzeImage(bytes, mime, note).getOrThrow()
+                            // إعادة ترميز من البكسلات فقط: لا EXIF ولا MIME مدّعى.
+                            val sanitized = withContext(Dispatchers.IO) {
+                                com.forgeprom.studio.core.ai.ImageSanitizer.sanitizeForCloud(bytes)
+                            }
+                            container.engines.engineById("cloud.gemini")
+                                .analyzeImage(sanitized.bytes, sanitized.mime, note).getOrThrow()
                         } else LocalImageAnalyzer.analyze(bytes)
                         result = analysis
                         container.logActivity("image", if (useCloud) "تحليل صورة عبر Gemini" else "تحليل صورة محلي")
@@ -203,7 +208,7 @@ fun ImageScreen(container: AppContainer, generationViewModel: GenerationViewMode
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
-        PhaseNote("التحليل السحابي يرسل الصورة إلى Google Gemini فقط بعد موافقتك الصريحة. التحليل المحلي لا يرسل الصورة، ويقدّم ألوانًا وتسميات عامة وتوزيع النص اللاتيني، لا تفسيرًا كاملًا للواجهة.")
+        PhaseNote("التحليل السحابي يرسل نسخة معاد ترميزها من البكسلات فقط (بلا بيانات EXIF) إلى Google Gemini بعد موافقتك الصريحة. التحليل المحلي لا يرسل الصورة، ويقدّم ألوانًا وتسميات عامة وتوزيع النص اللاتيني، لا تفسيرًا كاملًا للواجهة.")
     }
 }
 

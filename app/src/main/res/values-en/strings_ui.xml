@@ -20,7 +20,6 @@
     <string name="ui019">" ready)"</string>
     <string name="ui020">"© 2026 Forgeprom — works offline with the local baseline engine."</string>
     <string name="ui021">"There is no idea to analyze. Go back to the Generate screen and enter a new idea."</string>
-    <string name="ui022">"Idea analysis"</string>
     <string name="ui023">"Detected intent: "</string>
     <string name="ui024">"Idea summary (editable)"</string>
     <string name="ui025">"Goals"</string>
@@ -46,23 +45,16 @@
     <string name="ui045">"Backup and restore"</string>
     <string name="ui046">"Working…"</string>
     <string name="ui047">"Export a backup"</string>
-    <string name="ui048">"One JSON file containing your projects, prompts, conversations, messages, analyses, and editor files. "</string>
     <string name="ui049">"It contains no API keys, no device settings, or unsaved drafts."</string>
     <string name="ui050">"Restore from a file"</string>
     <string name="ui051">"Restore merges only: missing projects are added; nothing is deleted or overwritten. "</string>
-    <string name="ui052">"A project that already exists (same name and creation date) is skipped along with its attachments."</string>
     <string name="ui053">"Choose a restore file"</string>
     <string name="ui054">"The file is read and written through the system file picker, so no storage permission is needed. "</string>
     <string name="ui055">"Keep the backup somewhere you trust; it contains your project text."</string>
     <string name="ui056">"Confirm restore"</string>
-    <string name="ui057">"The file contains "</string>
-    <string name="ui058">" projects and "</string>
-    <string name="ui059">" prompts. Only missing items will be added, "</string>
-    <string name="ui060">"and your current data will not be deleted. Continue?"</string>
     <string name="ui061">"Restore complete: "</string>
     <string name="ui062">" projects, "</string>
     <string name="ui063">" prompts, "</string>
-    <string name="ui064">" attachments."</string>
     <string name="ui065">" skipped "</string>
     <string name="ui066">" existing projects."</string>
     <string name="ui067">"Restore failed. No changes were saved; try again or use another file."</string>
@@ -85,13 +77,8 @@
     <string name="ui084">"Analyze and generate the prompt"</string>
     <string name="ui085">"Analysis runs locally on your device without internet. Assumptions and questions are shown before generation — no silent guessing."</string>
     <string name="ui086">"d MMM yyyy, HH:mm"</string>
-    <string name="ui087">"Turn your idea into a professional engineering prompt — ready to paste into code-building platforms."</string>
-    <string name="ui088">"Free Arabic description → analysis → ready prompt"</string>
-    <string name="ui089">"Manage prompts and projects saved locally"</string>
     <string name="ui090">"Analyze a UI image"</string>
-    <string name="ui091">"Locally offline or via Gemini with your consent"</string>
     <string name="ui092">"Recent activity"</string>
-    <string name="ui093">"Loading activity…"</string>
     <string name="ui094">"Could not load activity."</string>
     <string name="ui095">"Retry"</string>
     <string name="ui096">"No activity yet — start by creating a new prompt."</string>
@@ -115,7 +102,6 @@
     <string name="ui114">" words · "</string>
     <string name="ui115">" chars"</string>
     <string name="ui116">"Restore to editor"</string>
-    <string name="ui117">"Close"</string>
     <string name="ui118">"Scene ready from an earlier job"</string>
     <string name="ui119">"Insert into editor"</string>
     <string name="ui120">"Dismiss"</string>
@@ -137,7 +123,6 @@
     <string name="ui136">"Words: "</string>
     <string name="ui137">" • Characters: "</string>
     <string name="ui138">"Local draft autosaved · "</string>
-    <string name="ui139">"Saving prompt…"</string>
     <string name="ui140">"Could not save the prompt. Your edits are safe; press Save to retry."</string>
     <string name="ui141">"Edit prompt: "</string>
     <string name="ui142">"Saved"</string>
@@ -254,7 +239,7 @@
     <string name="ui259">"Approve analysis and open the analysis screen"</string>
     <string name="ui260">"Feature status (honesty principle)"</string>
     <string name="ui261">"Image analysis"</string>
-    <string name="ui262">"Cloud analysis sends the image to Google Gemini only after your explicit consent. Local analysis sends nothing and provides colors, generic labels, and Latin text distribution — not a full interpretation of the UI."</string>
+    <string name="ui262">"Cloud analysis sends a copy re-encoded from pixels only (no EXIF data) to Google Gemini after your explicit consent. Local analysis does not send the image, and provides general colors and labels and Latin text distribution, not a full interface interpretation."</string>
     <string name="ui263">"The image exceeds 5 MiB."</string>
     <string name="ui264">"Supports only let, print, arithmetic, and parentheses. It does not run editor text or system commands, and has no access to files or the network."</string>
     <string name="ui265">"Arithmetic script"</string>
@@ -293,7 +278,6 @@
     <string name="ui298">"Open in editor"</string>
     <string name="ui299">"Analyses ("</string>
     <string name="ui300">"Intent: "</string>
-    <string name="ui301">"Could not perform the action. Try again from the same button."</string>
     <string name="ui302">"Could not read the file, or it exceeds the maximum size."</string>
     <string name="ui303">"The prompt file contains no importable text."</string>
     <string name="ui304">"Imported prompt"</string>
@@ -306,7 +290,6 @@
     <string name="ui311">"Search by name, description, or tag"</string>
     <string name="ui312">"Search"</string>
     <string name="ui313">"Import prompt (.forgeprom)"</string>
-    <string name="ui314">"Importing prompt…"</string>
     <string name="ui315">"Updating projects…"</string>
     <string name="ui316">"Loading projects…"</string>
     <string name="ui317">"Could not load projects."</string>
@@ -578,7 +561,6 @@
     <string name="ui516">"Delete conversation?"</string>
     <string name="ui517">"This conversation and its messages will be deleted from this project. This cannot be undone."</string>
     <string name="ui518">"Conversation not found or deleted."</string>
-    <string name="ui519">"Could not load project memory."</string>
     <string name="ui520">"Loading project memory…"</string>
     <string name="ui521">"Preparing a reply with project context…"</string>
     <string name="ui522">"Open consent settings"</string>
@@ -589,7 +571,6 @@
     <string name="ui527">"Saving…"</string>
     <string name="ui529">"OK"</string>
     <string name="ui530">"Project conversation"</string>
-    <string name="ui531">"Loading conversation…"</string>
     <string name="ui532">"Could not load conversation."</string>
     <string name="ui533">"Loading conversations…"</string>
     <string name="ui534">"Could not load conversations."</string>
@@ -601,8 +582,6 @@
     <string name="ui541">"Could not load saved prompts."</string>
     <string name="ui542">"No saved prompts yet. Save a prompt inside a project and it will appear here so you can reopen or copy it later."</string>
     <string name="ui543">"No matching results. Try different search words."</string>
-    <string name="ui544">"Prompt copied to clipboard"</string>
-    <string name="ui545">"Could not copy the prompt"</string>
     <string name="ui546">"Open"</string>
     <string name="ui547">"Copy prompt"</string>
     <string name="ui548">"Project: %1$s • %2$d/100"</string>
@@ -702,4 +681,11 @@
     <string name="ui642">"Refresh preview"</string>
     <string name="ui643">"Close"</string>
     <string name="ui644">"Could not prepare the local context preview."</string>
+    <string name="ui645">"Saved in memory only because encryption is unavailable — keys will be lost when the app closes"</string>
+    <string name="ui646">"Encryption is unavailable on this device: keys are kept in memory only and are lost when the app closes."</string>
+    <string name="ui544">"Prompt copied to clipboard"</string>
+    <string name="ui545">"Could not copy the prompt"</string>
+    <string name="ui647">"Engines, providers and keys"</string>
+    <string name="ui648">"API keys, provider URLs and models are now managed in one place: the engines, providers and keys center."</string>
+    <string name="ui649">"Open the engines, providers and keys center"</string>
 </resources>

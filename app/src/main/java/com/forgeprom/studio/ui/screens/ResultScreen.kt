@@ -1,9 +1,10 @@
 package com.forgeprom.studio.ui.screens
 
+import com.forgeprom.studio.ui.components.showAppNotice
+
 import com.forgeprom.studio.ui.components.ActionGroup
 import com.forgeprom.studio.ui.components.PrimaryActionButton
 import com.forgeprom.studio.ui.components.ScreenNotice
-import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -87,7 +88,7 @@ fun ResultScreen(container: AppContainer, onSaved: (Long) -> Unit) {
                     ActionGroup {
                         OutlinedButton(onClick = {
                             if (Exporter.copyToClipboard(context, promptText))
-                                Toast.makeText(context, "تم النسخ إلى الحافظة", Toast.LENGTH_SHORT).show()
+                                context.showAppNotice("تم النسخ إلى الحافظة")
                         }) { Text("نسخ") }
                     }
                 }
@@ -159,7 +160,7 @@ fun ResultScreen(container: AppContainer, onSaved: (Long) -> Unit) {
                                         id
                                     }
                                     container.logActivity("save", "حفظ موجه في مشروع: " + name)
-                                    Toast.makeText(context, "تم الحفظ في المشروع", Toast.LENGTH_SHORT).show()
+                                    context.showAppNotice("تم الحفظ في المشروع")
                                     onSaved(projectId)
                                 } catch (e: CancellationException) {
                                     throw e
@@ -210,7 +211,7 @@ private fun Section(title: String, text: String) {
 
 private fun export(context: android.content.Context, container: AppContainer, promptText: String, ext: String) {
     val draft = container.session.draft ?: run {
-        Toast.makeText(context, "لا توجد نتيجة للتصدير.", Toast.LENGTH_SHORT).show()
+        context.showAppNotice("لا توجد نتيجة للتصدير.")
         return
     }
     val draftJson = JSONObject()
@@ -238,6 +239,6 @@ private fun export(context: android.content.Context, container: AppContainer, pr
         Exporter.share(context, uri, mime, "مشاركة البرومبت")
         container.logActivity("export", "تصدير برومبت بصيغة " + ext)
     }.onFailure {
-        Toast.makeText(context, "فشل التصدير: " + it.message, Toast.LENGTH_SHORT).show()
+        context.showAppNotice("فشل التصدير: " + it.message)
     }
 }

@@ -312,7 +312,8 @@ fun AppNavHost(container: AppContainer, onSignOut: () -> Unit = {}) {
                                 container = container,
                                 onBackup = { nav.navigate(Destinations.BACKUP) },
                                 onAbout = { nav.navigate(Destinations.ABOUT) },
-                                onSignOut = onSignOut
+                                onSignOut = onSignOut,
+                                onOpenModels = { select(Destinations.MODELS) }
                             )
                         }
                         composable(Destinations.BACKUP) { BackupScreen(container = container) }

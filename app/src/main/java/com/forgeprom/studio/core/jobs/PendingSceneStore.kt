@@ -21,7 +21,7 @@ class PendingSceneStore(context: Context) {
     private val appContext = context.applicationContext
     private val prefs = appContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
-    fun enqueue(jobId: String, promptId: Long, title: String) {
+    fun enqueue(jobId: String, promptId: Long, title: String, gatewayBaseUrl: String) {
         if (promptId <= 0) return
         prefs.edit().putString(
             jobKey(jobId),
@@ -30,7 +30,8 @@ class PendingSceneStore(context: Context) {
                     jobId = jobId,
                     promptId = promptId,
                     title = title.take(SceneJobCodec.MAX_TITLE_CHARS),
-                    savedAt = System.currentTimeMillis()
+                    savedAt = System.currentTimeMillis(),
+                    gatewayBaseUrl = gatewayBaseUrl.take(SceneJobCodec.MAX_GATEWAY_URL_CHARS)
                 )
             )
         ).apply()
@@ -58,6 +59,17 @@ class PendingSceneStore(context: Context) {
     /** Remove the persisted record without cancelling work (used by the worker itself). */
     fun removeJobRecord(jobId: String) {
         prefs.edit().remove(jobKey(jobId)).apply()
+    }
+
+    /** إلغاء كل المهام المعلقة وأعمالها — عند سحب موافقة السحابة. */
+    fun cancelAllJobs() {
+        val jobIds = prefs.all.keys
+            .filter { it.startsWith(JOB_PREFIX) }
+            .map { it.removePrefix(JOB_PREFIX) }
+        prefs.edit().apply { jobIds.forEach { remove(jobKey(it)) } }.apply()
+        jobIds.forEach { jobId ->
+            runCatching { WorkManager.getInstance(appContext).cancelUniqueWork(uniqueWork(jobId)) }
+        }
     }
 
     fun clearJob(jobId: String) {

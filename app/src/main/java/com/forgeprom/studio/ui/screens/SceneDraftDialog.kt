@@ -1,12 +1,13 @@
 package com.forgeprom.studio.ui.screens
 
+import com.forgeprom.studio.ui.components.showAppNotice
+
 import android.content.Context
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import com.forgeprom.studio.core.util.EpubBook
 import com.forgeprom.studio.core.util.EpubExcerpt
 import com.forgeprom.studio.core.util.PdfExcerpt
-import android.widget.Toast
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -105,7 +106,7 @@ internal fun SceneDraftDialog(
     var selectedBook by remember(key) { mutableStateOf<StoryBookEntity?>(null) }
     var preparedAsPdf by remember(key) { mutableStateOf(true) }
     val localBooks by container.storyBooks.forContext(0L, promptId)
-        .collectAsState(initial = emptyList())
+        .collectAsStateWithLifecycle(initial = emptyList())
     fun resetUploadProgress() {
         uploadedParts = 0
         deletedIndex = false
@@ -312,7 +313,7 @@ internal fun SceneDraftDialog(
                     Slider(value = direction.pace.toFloat(), onValueChange = { direction = direction.copy(pace = it.roundToInt()) },
                         enabled = !busy, valueRange = 1f..10f, steps = 8)
                     SceneTone.entries.forEach { tone ->
-                        FilterChip(selected = direction.tone == tone, enabled = !busy,
+                        FilterChip(modifier = Modifier.minimumInteractiveComponentSize(), selected = direction.tone == tone, enabled = !busy,
                             onClick = { direction = direction.copy(tone = tone) }, label = { Text(tone.label) })
                     }
                     SceneChoices("صيغة المشهد", SceneFormat.entries, format, !busy, { it.label }) { format = it }
@@ -322,11 +323,11 @@ internal fun SceneDraftDialog(
                     SceneChoices("الإضاءة", SceneLighting.entries, direction.lighting, !busy, { it.label }) {
                         direction = direction.copy(lighting = it)
                     }
-                    FilterChip(selected = direction.actorCues, enabled = !busy,
+                    FilterChip(modifier = Modifier.minimumInteractiveComponentSize(), selected = direction.actorCues, enabled = !busy,
                         onClick = { direction = direction.copy(actorCues = !direction.actorCues) }, label = { Text("إشارات الأداء") })
-                    FilterChip(selected = direction.camera, enabled = !busy,
+                    FilterChip(modifier = Modifier.minimumInteractiveComponentSize(), selected = direction.camera, enabled = !busy,
                         onClick = { direction = direction.copy(camera = !direction.camera) }, label = { Text("توجيهات الكاميرا") })
-                    FilterChip(selected = direction.sound, enabled = !busy,
+                    FilterChip(modifier = Modifier.minimumInteractiveComponentSize(), selected = direction.sound, enabled = !busy,
                         onClick = { direction = direction.copy(sound = !direction.sound) }, label = { Text("تصميم الصوت") })
                     OutlinedTextField(notes, { notes = it.take(SceneDraft.NOTES_LIMIT) }, enabled = !busy,
                         label = { Text("ذاكرة القصة لهذا الموجّه") }, modifier = Modifier.fillMaxWidth())
@@ -523,18 +524,18 @@ internal fun SceneDraftDialog(
                         OutlinedButton(onClick = {
                             Exporter.export(context, title, draft, "fountain")
                                 .onSuccess { Exporter.share(context, it, "text/plain", "مشاركة المشهد") }
-                                .onFailure { Toast.makeText(context, "فشل التصدير", Toast.LENGTH_SHORT).show() }
+                                .onFailure { context.showAppNotice("فشل التصدير") }
                         }) { Text("تصدير Fountain") }
                         OutlinedButton(onClick = {
                             Exporter.export(context, title, FinalDraftExport.render(draft), "fdx")
                                 .onSuccess { Exporter.share(context, it, "application/xml", "مشاركة مشهد Final Draft") }
-                                .onFailure { Toast.makeText(context, "فشل التصدير", Toast.LENGTH_SHORT).show() }
+                                .onFailure { context.showAppNotice("فشل التصدير") }
                         }) { Text("تصدير Final Draft (FDX)") }
                     } else {
                         OutlinedButton(onClick = {
                             Exporter.export(context, title, draft, "txt")
                                 .onSuccess { Exporter.share(context, it, "text/plain", "مشاركة المشهد") }
-                                .onFailure { Toast.makeText(context, "فشل التصدير", Toast.LENGTH_SHORT).show() }
+                                .onFailure { context.showAppNotice("فشل التصدير") }
                         }) { Text("تصدير TXT") }
                     }
                     OutlinedButton(enabled = !busy, onClick = {
@@ -548,7 +549,7 @@ internal fun SceneDraftDialog(
                             } catch (e: CancellationException) {
                                 throw e
                             } catch (_: Exception) {
-                                Toast.makeText(context, "فشل تصدير PDF", Toast.LENGTH_SHORT).show()
+                                context.showAppNotice("فشل تصدير PDF")
                             } finally {
                                 busy = false
                             }

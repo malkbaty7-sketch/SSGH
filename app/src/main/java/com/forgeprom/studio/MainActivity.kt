@@ -7,7 +7,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -37,7 +37,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         val container = (application as ForgepromApp).container
         setContent {
-            val settings by container.settings.settings.collectAsState(
+            val settings by container.settings.settings.collectAsStateWithLifecycle(
                 initial = AppSettings()
             )
             ForgepromTheme(themeMode = settings.themeMode) {
