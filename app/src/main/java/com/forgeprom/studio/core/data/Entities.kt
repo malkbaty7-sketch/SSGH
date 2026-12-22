@@ -1,10 +1,11 @@
 package com.forgeprom.studio.core.data
 
 import androidx.room.Entity
+import androidx.room.Index
 import androidx.room.PrimaryKey
 
 /** R2 — المشاريع: أنواع خمسة، تثبيت، أرشفة */
-@Entity(tableName = "projects")
+@Entity(tableName = "projects", indices = [Index(value = ["isArchived", "updatedAt"])])
 data class ProjectEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val name: String,
@@ -18,7 +19,7 @@ data class ProjectEntity(
 )
 
 /** R3 — الموجهات ونسخها (نسخة أولية عبر v2 إضافية) */
-@Entity(tableName = "prompts")
+@Entity(tableName = "prompts", indices = [Index(value = ["projectId", "updatedAt"]), Index(value = ["updatedAt"])])
 data class PromptEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val projectId: Long,
@@ -34,7 +35,7 @@ data class PromptEntity(
 )
 
 /** R6 — التحليلات المحفوظة (مسودة معتمدة) */
-@Entity(tableName = "analyses")
+@Entity(tableName = "analyses", indices = [Index(value = ["projectId", "createdAt"])])
 data class AnalysisEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val projectId: Long,
@@ -50,7 +51,7 @@ data class AnalysisEntity(
 )
 
 /** سجل النشاطات للوحة الرئيسية والإحصائيات */
-@Entity(tableName = "activities")
+@Entity(tableName = "activities", indices = [Index(value = ["at"])])
 data class ActivityEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val type: String,
@@ -59,7 +60,7 @@ data class ActivityEntity(
 )
 
 /** R3 — ملفات المحرر داخل المشروع */
-@Entity(tableName = "editor_files")
+@Entity(tableName = "editor_files", indices = [Index(value = ["projectId", "updatedAt"])])
 data class EditorFileEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val projectId: Long,
@@ -71,7 +72,7 @@ data class EditorFileEntity(
 )
 
 /** R8 — تحليلات الصور المحفوظة */
-@Entity(tableName = "image_analyses")
+@Entity(tableName = "image_analyses", indices = [Index(value = ["projectId", "createdAt"])])
 data class ImageAnalysisEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val projectId: Long,
@@ -86,7 +87,7 @@ data class ImageAnalysisEntity(
 )
 
 /** R16 — لقطة من نص الموجّه عند كل حفظ، لاستعادة نسخة سابقة. */
-@Entity(tableName = "prompt_versions")
+@Entity(tableName = "prompt_versions", indices = [Index(value = ["promptId", "createdAt", "id"])])
 data class PromptVersionEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val promptId: Long,

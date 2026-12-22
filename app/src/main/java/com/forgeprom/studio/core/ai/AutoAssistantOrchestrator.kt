@@ -304,7 +304,7 @@ class AutoAssistantOrchestrator(
             transport.stream(conn, key, model, request).collect { event ->
                 when (event) {
                     is GenerationEvent.TextDelta -> {
-                        partial.append(event.text)
+                        partial.appendBounded(event.text)
                         onProgressDelta?.invoke(event.text)
                     }
                     is GenerationEvent.Completed -> {

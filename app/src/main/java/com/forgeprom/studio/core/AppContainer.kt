@@ -37,6 +37,7 @@ import com.forgeprom.studio.domain.QualityReportData
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /** جلسة التوليد الحالية بين الشاشات (analysis → result) */
@@ -67,34 +68,40 @@ class AppContainer(context: Context) {
     val settings: SettingsStore = SettingsStore(context)
     val apiKeys: ApiKeyStore = ApiKeyStore(context)
     val providerConnections: ProviderConnectionStore = ProviderConnectionStore(context, apiKeys)
-    val providerConnector: ProviderConnector = ProviderConnector()
-    val providerMetrics: ProviderMetricsStore = ProviderMetricsStore(context)
-    val dailyUsage: DailyUsageTracker = DailyUsageTracker(context)
-    val continuityStore: ContinuityStore = ContinuityStore(context)
-    val customTemplates: CustomTemplateStore = CustomTemplateStore(context)
-    val storyBibles: StoryBibleStore = StoryBibleStore(context)
-    val autoAssistant: AutoAssistantOrchestrator = AutoAssistantOrchestrator(
-        connectionStore = providerConnections,
-        apiKeyStore = apiKeys,
-        transport = providerConnector,
-        metricsStore = providerMetrics,
-        usageTracker = dailyUsage
+    val providerConnector: ProviderConnector = ProviderConnector(
+        cloudConsent = { settings.settings.first().cloudConsent }
     )
+    val providerMetrics: ProviderMetricsStore by lazy { ProviderMetricsStore(context) }
+    val dailyUsage: DailyUsageTracker by lazy { DailyUsageTracker(context) }
+    val continuityStore: ContinuityStore by lazy { ContinuityStore(context) }
+    val customTemplates: CustomTemplateStore by lazy { CustomTemplateStore(context) }
+    val storyBibles: StoryBibleStore by lazy { StoryBibleStore(context) }
+    val autoAssistant: AutoAssistantOrchestrator by lazy {
+        AutoAssistantOrchestrator(
+            connectionStore = providerConnections,
+            apiKeyStore = apiKeys,
+            transport = providerConnector,
+            metricsStore = providerMetrics,
+            usageTracker = dailyUsage
+        )
+    }
     val auth: LocalAuthStore = LocalAuthStore(context)
-    val drafts: DraftStore = DraftStore(context)
-    val backups: BackupRepository = BackupRepository(db)
-    val pendingScenes: PendingSceneStore = PendingSceneStore(context)
-    val storyBooks: StoryBookRepository = StoryBookRepository(db)
-    val neuralEngine = LocalNeuralEngine(context)
-    val engines: AiEngineManager = AiEngineManager(
-        settingsStore = settings,
-        apiKeyStore = apiKeys,
-        localEngine = LocalRulesEngine(),
-        neuralEngine = neuralEngine,
-        geminiEngine = GeminiEngine(apiKeys),
-        openAiEngine = OpenAiCompatEngine(apiKeys, pendingScenes),
-        anthropicEngine = AnthropicEngine(apiKeys)
-    )
+    val drafts: DraftStore by lazy { DraftStore(context) }
+    val backups: BackupRepository by lazy { BackupRepository(db) }
+    val pendingScenes: PendingSceneStore by lazy { PendingSceneStore(context) }
+    val storyBooks: StoryBookRepository by lazy { StoryBookRepository(db) }
+    val neuralEngine: LocalNeuralEngine by lazy { LocalNeuralEngine(context) }
+    val engines: AiEngineManager by lazy {
+        AiEngineManager(
+            settingsStore = settings,
+            apiKeyStore = apiKeys,
+            localEngine = LocalRulesEngine(),
+            neuralEngine = neuralEngine,
+            geminiEngine = GeminiEngine(apiKeys),
+            openAiEngine = OpenAiCompatEngine(apiKeys, pendingScenes),
+            anthropicEngine = AnthropicEngine(apiKeys)
+        )
+    }
     // Cloud capabilities are explicit local-first defaults. A provider can be
     // supplied later without changing screens or local data ownership.
     val authProvider: AuthProvider = LocalOnlyAuthProvider()

@@ -20,7 +20,6 @@
     <string name="ui019">" جاهزة)"</string>
     <string name="ui020">"© 2026 Forgeprom — يعمل دون إنترنت بالمحرك القاعدي المحلي."</string>
     <string name="ui021">"لا توجد فكرة للتحليل. ارجع إلى شاشة التوليد وأدخل فكرة جديدة."</string>
-    <string name="ui022">"تحليل الفكرة"</string>
     <string name="ui023">"النية المكتشفة: "</string>
     <string name="ui024">"ملخص الفكرة (قابل للتحرير)"</string>
     <string name="ui025">"الأهداف"</string>
@@ -46,23 +45,16 @@
     <string name="ui045">"النسخ الاحتياطي والاستعادة"</string>
     <string name="ui046">"جارٍ تنفيذ العملية…"</string>
     <string name="ui047">"تصدير نسخة احتياطية"</string>
-    <string name="ui048">"ملف JSON واحد يحتوي المشاريع وموجّهاتها ومحادثاتها ورسائلها وتحليلاتها وملفات المحرر. "</string>
     <string name="ui049">"لا يحتوي مفاتيح API ولا إعدادات الجهاز ولا المسودات غير المحفوظة."</string>
     <string name="ui050">"استعادة من ملف"</string>
     <string name="ui051">"الاستعادة دمج فقط: تُضاف المشاريع غير الموجودة، ولا يُحذف أو يُستبدل أي شيء. "</string>
-    <string name="ui052">"المشروع الموجود مسبقاً (بالاسم وتاريخ الإنشاء نفسيهما) يُتجاهل مع ملحقاته."</string>
     <string name="ui053">"اختيار ملف استعادة"</string>
     <string name="ui054">"الملف يُقرأ ويُكتب عبر منتقي ملفات النظام، فلا يحتاج التطبيق إذن تخزين. "</string>
     <string name="ui055">"احتفظ بالنسخة في مكان تثق به؛ فهي تحتوي نصوص مشاريعك."</string>
     <string name="ui056">"تأكيد الاستعادة"</string>
-    <string name="ui057">"الملف يحتوي "</string>
-    <string name="ui058">" مشروعاً و"</string>
-    <string name="ui059">" موجّهاً. سيُضاف منها ما ليس موجوداً فقط، "</string>
-    <string name="ui060">"ولن تُحذف بياناتك الحالية. هل تريد المتابعة؟"</string>
     <string name="ui061">"اكتملت الاستعادة: "</string>
     <string name="ui062">" مشروعاً، "</string>
     <string name="ui063">" موجّهاً، "</string>
-    <string name="ui064">" عنصراً ملحقاً."</string>
     <string name="ui065">" تُجوهل "</string>
     <string name="ui066">" مشروعاً موجوداً مسبقاً."</string>
     <string name="ui067">"تعذّرت الاستعادة. لم تُحفظ أي تغييرات؛ أعد المحاولة أو جرّب ملفاً آخر."</string>
@@ -85,13 +77,8 @@
     <string name="ui084">"تحليل وتوليد البرومبت"</string>
     <string name="ui085">"التحليل يتم محلياً على جهازك دون إنترنت. الافتراضات والأسئلة ستُعرض عليك قبل التوليد — لا تخمين بصمت."</string>
     <string name="ui086">"d MMM yyyy، HH:mm"</string>
-    <string name="ui087">"حوّل فكرتك إلى موجه (برومبت) هندسي احترافي — جاهز للنسخ في منصات بناء الكود."</string>
-    <string name="ui088">"وصف حر بالعربية → تحليل → برومبت جاهز"</string>
-    <string name="ui089">"إدارة الموجهات والمشاريع المحفوظة محلياً"</string>
     <string name="ui090">"تحليل صورة واجهة"</string>
-    <string name="ui091">"محلي دون اتصال أو عبر Gemini بموافقتك"</string>
     <string name="ui092">"آخر النشاطات"</string>
-    <string name="ui093">"جارٍ تحميل النشاطات…"</string>
     <string name="ui094">"تعذّر تحميل النشاطات."</string>
     <string name="ui095">"إعادة المحاولة"</string>
     <string name="ui096">"لا نشاطات بعد — ابدأ بإنشاء موجه جديد."</string>
@@ -115,7 +102,6 @@
     <string name="ui114">" كلمة · "</string>
     <string name="ui115">" حرفاً"</string>
     <string name="ui116">"استعادة إلى المحرر"</string>
-    <string name="ui117">"إغلاق"</string>
     <string name="ui118">"مشهد جاهز من مهمة سابقة"</string>
     <string name="ui119">"إدراج في المحرر"</string>
     <string name="ui120">"تجاهل"</string>
@@ -137,7 +123,6 @@
     <string name="ui136">"الكلمات: "</string>
     <string name="ui137">" • الأحرف: "</string>
     <string name="ui138">"مسودة محلية محفوظة تلقائياً · الساعة "</string>
-    <string name="ui139">"جارٍ حفظ الموجّه…"</string>
     <string name="ui140">"تعذّر حفظ الموجّه. لم تُفقد تعديلاتك؛ اضغط حفظ لإعادة المحاولة."</string>
     <string name="ui141">"تعديل موجه: "</string>
     <string name="ui142">"تم الحفظ"</string>
@@ -254,7 +239,7 @@
     <string name="ui259">"اعتماد التحليل وفتح شاشة التحليل"</string>
     <string name="ui260">"حالة الميزة (مبدأ الصدق)"</string>
     <string name="ui261">"تحليل الصور"</string>
-    <string name="ui262">"التحليل السحابي يرسل الصورة إلى Google Gemini فقط بعد موافقتك الصريحة. التحليل المحلي لا يرسل الصورة، ويقدّم ألوانًا وتسميات عامة وتوزيع النص اللاتيني، لا تفسيرًا كاملًا للواجهة."</string>
+    <string name="ui262">"التحليل السحابي يرسل نسخة معاد ترميزها من البكسلات فقط (بلا بيانات EXIF) إلى Google Gemini بعد موافقتك الصريحة. التحليل المحلي لا يرسل الصورة، ويقدّم ألوانًا وتسميات عامة وتوزيع النص اللاتيني، لا تفسيرًا كاملًا للواجهة."</string>
     <string name="ui263">"حجم الصورة يتجاوز 5 ميبيبايت."</string>
     <string name="ui264">"يدعم let وprint والحساب والأقواس فقط. لا يشغّل نص المحرّر أو أوامر النظام، ولا يصل إلى الملفات أو الشبكة."</string>
     <string name="ui265">"السكربت الحسابي"</string>
@@ -293,7 +278,6 @@
     <string name="ui298">"فتح في المحرر"</string>
     <string name="ui299">"التحليلات ("</string>
     <string name="ui300">"النية: "</string>
-    <string name="ui301">"تعذّر تنفيذ الإجراء. أعد المحاولة من الزر نفسه."</string>
     <string name="ui302">"تعذّرت قراءة الملف أو أنه يتجاوز الحد الأقصى."</string>
     <string name="ui303">"ملف الموجّه لا يحتوي نصاً قابلاً للاستيراد."</string>
     <string name="ui304">"موجّه مستورد"</string>
@@ -306,7 +290,6 @@
     <string name="ui311">"ابحث بالاسم أو الوصف أو الوسم"</string>
     <string name="ui312">"بحث"</string>
     <string name="ui313">"استيراد موجّه (.forgeprom)"</string>
-    <string name="ui314">"جارٍ استيراد الموجّه…"</string>
     <string name="ui315">"جارٍ تحديث المشاريع…"</string>
     <string name="ui316">"جارٍ تحميل المشاريع…"</string>
     <string name="ui317">"تعذّر تحميل المشاريع."</string>
@@ -578,7 +561,6 @@
     <string name="ui516">"حذف المحادثة؟"</string>
     <string name="ui517">"سيتم حذف هذه المحادثة ورسائلها من هذا المشروع. لا يمكن التراجع عن ذلك."</string>
     <string name="ui518">"المحادثة غير موجودة أو حُذفت."</string>
-    <string name="ui519">"تعذّر تحميل ذاكرة المشروع."</string>
     <string name="ui520">"جارٍ تحميل ذاكرة المشروع…"</string>
     <string name="ui521">"جارٍ إعداد الرد مع سياق المشروع…"</string>
     <string name="ui522">"فتح إعدادات الموافقة"</string>
@@ -589,7 +571,6 @@
     <string name="ui527">"جارٍ الحفظ…"</string>
     <string name="ui529">"حسناً"</string>
     <string name="ui530">"محادثة المشروع"</string>
-    <string name="ui531">"جارٍ تحميل المحادثة…"</string>
     <string name="ui532">"تعذّر تحميل المحادثة."</string>
     <string name="ui533">"جارٍ تحميل المحادثات…"</string>
     <string name="ui534">"تعذّر تحميل المحادثات."</string>
@@ -601,8 +582,6 @@
     <string name="ui541">"تعذّر تحميل الموجهات المحفوظة."</string>
     <string name="ui542">"لا توجد موجهات محفوظة بعد. احفظ الموجه في مشروع ليظهر هنا ويمكنك الرجوع إليه ونسخه لاحقاً."</string>
     <string name="ui543">"لا توجد نتائج مطابقة. جرّب كلمات بحث أخرى."</string>
-    <string name="ui544">"نُسخ الموجه إلى الحافظة"</string>
-    <string name="ui545">"تعذّر نسخ الموجه"</string>
     <string name="ui546">"فتح"</string>
     <string name="ui547">"نسخ الموجه"</string>
     <string name="ui548">"المشروع: %1$s • %2$d/100"</string>
@@ -702,4 +681,11 @@
     <string name="ui642">"تحديث المعاينة"</string>
     <string name="ui643">"إغلاق"</string>
     <string name="ui644">"تعذّر تجهيز المعاينة المحلية للسياق."</string>
+    <string name="ui645">"حُفظ مؤقتًا في الذاكرة فقط لتعذر التشفير — ستضيع المفاتيح عند إغلاق التطبيق"</string>
+    <string name="ui646">"تعذّر التشفير على هذا الجهاز: المفاتيح تُحفظ في الذاكرة فقط وتضيع عند إغلاق التطبيق."</string>
+    <string name="ui544">"نُسخ الموجه إلى الحافظة"</string>
+    <string name="ui545">"تعذّر نسخ الموجه"</string>
+    <string name="ui647">"المحركات والمزودون والمفاتيح"</string>
+    <string name="ui648">"مفاتيح API وعناوين المزودين والنماذج تُدار الآن من وجهة واحدة: مركز المحركات والمزودين والمفاتيح."</string>
+    <string name="ui649">"فتح مركز المحركات والمزودين والمفاتيح"</string>
 </resources>

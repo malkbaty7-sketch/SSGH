@@ -1,6 +1,7 @@
 package com.forgeprom.studio.ui.screens
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -68,7 +69,7 @@ fun ProjectRow(
             if (tags.isNotEmpty()) {
                 ActionGroup {
                     tags.forEach { value ->
-                        AssistChip(
+                        AssistChip(modifier = Modifier.minimumInteractiveComponentSize(), 
                             onClick = { onTagClick(value) },
                             enabled = enabled,
                             label = {

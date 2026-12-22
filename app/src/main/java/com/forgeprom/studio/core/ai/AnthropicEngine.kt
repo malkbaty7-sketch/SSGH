@@ -9,12 +9,10 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
-import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
-import java.util.concurrent.TimeUnit
 
 /**
  * Anthropic Messages provider, added through the same consent/key boundary as
@@ -25,10 +23,7 @@ class AnthropicEngine(private val apiKeyStore: ApiKeyStore) : AiEngine {
     override val label = "Anthropic Claude (سحابي اختياري)"
     override val isLocal = false
 
-    private val client = OkHttpClient.Builder()
-        .connectTimeout(20, TimeUnit.SECONDS)
-        .readTimeout(120, TimeUnit.SECONDS)
-        .build()
+    private val client = BoundedHttp.client(connectSeconds = 20, readSeconds = 120, callSeconds = 300)
     private val jsonMedia = "application/json; charset=utf-8".toMediaType()
 
     override suspend fun status(settings: AppSettings): EngineStatus {
@@ -50,7 +45,7 @@ class AnthropicEngine(private val apiKeyStore: ApiKeyStore) : AiEngine {
             runCatching {
                 val response = execute(body(request, stream = false), stream = false)
                 val root = response.use { resp ->
-                    val text = resp.body?.string().orEmpty()
+                    val text = resp.body.readBounded()
                     require(resp.isSuccessful) { providerError(resp.code) }
                     JSONObject(text)
                 }
@@ -71,11 +66,11 @@ class AnthropicEngine(private val apiKeyStore: ApiKeyStore) : AiEngine {
             val source = requireNotNull(resp.body).source()
             val full = StringBuilder()
             while (!source.exhausted()) {
-                val line = source.readUtf8Line() ?: break
+                val line = source.readBoundedLine() ?: break
                 if (!line.startsWith("data:")) continue
                 val text = StreamingProtocol.anthropicText(line.substring(5).trim())
                 if (text.isNotEmpty()) {
-                    full.append(text)
+                    full.appendBounded(text)
                     emit(GenerationEvent.TextDelta(text))
                 }
             }

@@ -3,6 +3,7 @@ package com.forgeprom.studio.ui.screens
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -13,7 +14,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Clear
-import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
@@ -25,7 +25,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -45,7 +45,6 @@ import com.forgeprom.studio.domain.ProjectFilterMode
 import com.forgeprom.studio.domain.ProjectTags
 import com.forgeprom.studio.ui.components.ActionGroup
 import com.forgeprom.studio.ui.components.PrimaryActionButton
-import com.forgeprom.studio.ui.components.ScreenHeading
 import com.forgeprom.studio.ui.components.ScreenNotice
 import com.forgeprom.studio.ui.i18n.Text as LocalizedText
 import com.forgeprom.studio.ui.state.ProjectsViewModel
@@ -64,10 +63,10 @@ fun ProjectsScreen(
     viewModel: ProjectsViewModel,
     onOpen: (Long) -> Unit
 ) {
-    val state by viewModel.state.collectAsState()
-    val filter by viewModel.filter.collectAsState()
-    val notice by viewModel.notice.collectAsState()
-    val totalCount by viewModel.totalCount.collectAsState()
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    val filter by viewModel.filter.collectAsStateWithLifecycle()
+    val notice by viewModel.notice.collectAsStateWithLifecycle()
+    val totalCount by viewModel.totalCount.collectAsStateWithLifecycle()
     val context = LocalContext.current
     var showForm by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<ProjectEntity?>(null) }
@@ -145,7 +144,7 @@ fun ProjectsScreen(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            ScreenHeading("المشاريع", icon = Icons.Filled.Folder, modifier = Modifier.weight(1f))
+            androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
             PrimaryActionButton(enabled = !busy, onClick = { openForm() }) {
                 Icon(Icons.Filled.Add, contentDescription = null)
                 LocalizedText(" جديد")
@@ -203,17 +202,17 @@ fun ProjectsScreen(
                 val all = current.value
                 val availableTags = ProjectTags.all(all.map { it.tags })
                 ActionGroup {
-                    FilterChip(
+                    FilterChip(modifier = Modifier.minimumInteractiveComponentSize(), 
                         selected = filter.mode == ProjectFilterMode.ALL,
                         onClick = { viewModel.setMode(ProjectFilterMode.ALL) },
                         label = { LocalizedText("الكل") }
                     )
-                    FilterChip(
+                    FilterChip(modifier = Modifier.minimumInteractiveComponentSize(), 
                         selected = filter.mode == ProjectFilterMode.PINNED,
                         onClick = { viewModel.setMode(ProjectFilterMode.PINNED) },
                         label = { LocalizedText("المثبتة") }
                     )
-                    FilterChip(
+                    FilterChip(modifier = Modifier.minimumInteractiveComponentSize(), 
                         selected = filter.mode == ProjectFilterMode.ARCHIVED,
                         onClick = { viewModel.setMode(ProjectFilterMode.ARCHIVED) },
                         label = { LocalizedText("المؤرشفة") }
@@ -223,7 +222,7 @@ fun ProjectsScreen(
                     ActionGroup {
                         availableTags.forEach { available ->
                             val selected = filter.tag != null && ProjectTags.sameTag(available, filter.tag!!)
-                            FilterChip(
+                            FilterChip(modifier = Modifier.minimumInteractiveComponentSize(), 
                                 selected = selected,
                                 onClick = { viewModel.setTag(if (selected) null else available) },
                                 label = { LocalizedText("#" + available) }

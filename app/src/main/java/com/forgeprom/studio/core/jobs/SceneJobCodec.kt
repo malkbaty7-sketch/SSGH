@@ -7,7 +7,9 @@ data class QueuedSceneJob(
     val jobId: String,
     val promptId: Long,
     val title: String,
-    val savedAt: Long
+    val savedAt: Long,
+    /** عنوان البوابة وقت الإرسال الأصلي؛ فارغ في سجلات قديمة فتُلغى بلا شبكة. */
+    val gatewayBaseUrl: String = ""
 )
 
 /** مشهد اكتمل في الخلفية وينتظر إدراجه في المحرر. */
@@ -26,6 +28,7 @@ object SceneJobCodec {
 
     const val MAX_TITLE_CHARS = 200
     const val MAX_CONTENT_CHARS = 100_000
+    const val MAX_GATEWAY_URL_CHARS = 2_048
     private val UUID = Regex("[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}")
 
     fun encodeJob(job: QueuedSceneJob): String = SimpleJson.stringify(
@@ -33,7 +36,8 @@ object SceneJobCodec {
             "jobId" to job.jobId,
             "promptId" to job.promptId,
             "title" to job.title.take(MAX_TITLE_CHARS),
-            "savedAt" to job.savedAt
+            "savedAt" to job.savedAt,
+            "gatewayBaseUrl" to job.gatewayBaseUrl.take(MAX_GATEWAY_URL_CHARS)
         )
     )
 
@@ -49,7 +53,9 @@ object SceneJobCodec {
                 jobId = jobId,
                 promptId = promptId,
                 title = ((root["title"] as? String) ?: "").take(MAX_TITLE_CHARS),
-                savedAt = (root["savedAt"] as? Number)?.toLong() ?: 0L
+                savedAt = (root["savedAt"] as? Number)?.toLong() ?: 0L,
+                gatewayBaseUrl = ((root["gatewayBaseUrl"] as? String) ?: "")
+                    .take(MAX_GATEWAY_URL_CHARS)
             )
         }.getOrNull()
     }

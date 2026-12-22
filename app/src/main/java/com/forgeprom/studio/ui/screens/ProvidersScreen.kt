@@ -1,7 +1,9 @@
 package com.forgeprom.studio.ui.screens
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -15,7 +17,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.ArrowDownward
 import androidx.compose.material.icons.outlined.ArrowUpward
-import androidx.compose.material.icons.outlined.Cloud
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Lock
@@ -35,7 +36,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -56,10 +57,11 @@ import com.forgeprom.studio.core.ai.ProviderRoutingPolicy
 import com.forgeprom.studio.domain.EndpointPolicy
 import com.forgeprom.studio.ui.components.EmptyState
 import com.forgeprom.studio.ui.components.PrimaryActionButton
-import com.forgeprom.studio.ui.components.ScreenHeading
 import com.forgeprom.studio.ui.components.SectionCard
 import com.forgeprom.studio.ui.components.StatusChip
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -67,9 +69,9 @@ import java.util.Locale
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ProvidersScreen(container: AppContainer) {
-    val hubState by container.providerConnections.state.collectAsState()
-    val metricsMap by container.providerMetrics.metrics.collectAsState()
-    val dailyUsageMap by container.dailyUsage.usage.collectAsState()
+    val hubState by container.providerConnections.state.collectAsStateWithLifecycle()
+    val metricsMap by container.providerMetrics.metrics.collectAsStateWithLifecycle()
+    val dailyUsageMap by container.dailyUsage.usage.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     var showAddDialog by remember { mutableStateOf(false) }
     var showExportDialog by remember { mutableStateOf(false) }
@@ -80,19 +82,20 @@ fun ProvidersScreen(container: AppContainer) {
     var testingId by remember { mutableStateOf<String?>(null) }
     var bannerMessage by remember { mutableStateOf<String?>(null) }
 
-    Column(
+    LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .verticalScroll(rememberScrollState())
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+      item {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            ScreenHeading("مزوّدو الذكاء الاصطناعي", icon = Icons.Outlined.Cloud)
+            androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
             PrimaryActionButton(onClick = { showAddDialog = true }) {
                 Icon(Icons.Outlined.Add, contentDescription = null)
                 Text("إضافة مزوّد", modifier = Modifier.padding(start = 4.dp))
@@ -151,7 +154,7 @@ fun ProvidersScreen(container: AppContainer) {
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 ProviderRoutingPolicy.entries.forEach { policy ->
-                    FilterChip(
+                    FilterChip(modifier = Modifier.minimumInteractiveComponentSize(), 
                         selected = hubState.routingPolicy == policy,
                         onClick = { container.providerConnections.setRoutingPolicy(policy) },
                         label = { Text(policy.labelAr) }
@@ -177,13 +180,13 @@ fun ProvidersScreen(container: AppContainer) {
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
-                        FilterChip(
+                        FilterChip(modifier = Modifier.minimumInteractiveComponentSize(), 
                             selected = assignedId.isBlank(),
                             onClick = { container.providerConnections.setTaskConnection(task, "") },
                             label = { Text("تلقائي") }
                         )
                         enabledConns.forEach { conn ->
-                            FilterChip(
+                            FilterChip(modifier = Modifier.minimumInteractiveComponentSize(), 
                                 selected = assignedId == conn.id,
                                 onClick = { container.providerConnections.setTaskConnection(task, conn.id) },
                                 label = { Text(conn.name) }
@@ -194,12 +197,16 @@ fun ProvidersScreen(container: AppContainer) {
             }
         }
 
+        }
+      }
         if (hubState.connections.isEmpty()) {
+          item {
             EmptyState(
                 text = "لا توجد اتصالات محفوظة بعد. أضف مزوّداً معروفاً مثل OpenRouter أو Google AI Studio أو Groq، أو أضف نقطة نهاية مخصّصة متوافقة مع OpenAI أو Gemini أو Anthropic."
             )
+          }
         } else {
-            hubState.connections.forEachIndexed { idx, conn ->
+            itemsIndexed(hubState.connections, key = { _, conn -> conn.id }) { idx, conn ->
                 ProviderConnectionCard(
                     connection = conn,
                     metrics = metricsMap[conn.id],
@@ -216,7 +223,7 @@ fun ProvidersScreen(container: AppContainer) {
                         testingId = conn.id
                         bannerMessage = null
                         scope.launch {
-                            val key = container.apiKeys.connectionKey(conn.id)
+                            val key = withContext(Dispatchers.IO) { container.apiKeys.connectionKey(conn.id) }
                             val res = container.providerConnector.testAuthAndFetchModels(conn, key)
                             container.providerConnections.updateHealth(
                                 connectionId = conn.id,
@@ -232,7 +239,7 @@ fun ProvidersScreen(container: AppContainer) {
                         testingId = conn.id
                         bannerMessage = null
                         scope.launch {
-                            val key = container.apiKeys.connectionKey(conn.id)
+                            val key = withContext(Dispatchers.IO) { container.apiKeys.connectionKey(conn.id) }
                             val res = container.providerConnector.testSmallGeneration(conn, key, conn.defaultModel)
                             container.providerConnections.updateHealth(
                                 connectionId = conn.id,
@@ -421,7 +428,7 @@ private fun ProviderConnectionCard(
             )
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 listOf(0L to "بلا حد", 50_000L to "50K/يوم", 200_000L to "200K/يوم").forEach { (lim, lbl) ->
-                    FilterChip(
+                    FilterChip(modifier = Modifier.minimumInteractiveComponentSize(), 
                         selected = dailyLimit == lim,
                         onClick = { onSetDailyLimit(lim) },
                         label = { Text(lbl) }
@@ -546,7 +553,7 @@ private fun ProviderEditorDialog(
             ) {
                 if (initial == null) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilterChip(
+                        FilterChip(modifier = Modifier.minimumInteractiveComponentSize(), 
                             selected = !isCustomTab,
                             onClick = {
                                 isCustomTab = false
@@ -554,7 +561,7 @@ private fun ProviderEditorDialog(
                             },
                             label = { Text("مزوّد معروف") }
                         )
-                        FilterChip(
+                        FilterChip(modifier = Modifier.minimumInteractiveComponentSize(), 
                             selected = isCustomTab,
                             onClick = {
                                 isCustomTab = true
@@ -576,7 +583,7 @@ private fun ProviderEditorDialog(
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         ProviderPresets.all.forEach { preset ->
-                            FilterChip(
+                            FilterChip(modifier = Modifier.minimumInteractiveComponentSize(), 
                                 selected = selectedPreset.id == preset.id,
                                 onClick = { applyPreset(preset) },
                                 label = { Text(preset.displayName) }
@@ -609,7 +616,7 @@ private fun ProviderEditorDialog(
                     Text("البروتوكول:", style = MaterialTheme.typography.labelMedium)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         ProviderProtocol.entries.forEach { p ->
-                            FilterChip(
+                            FilterChip(modifier = Modifier.minimumInteractiveComponentSize(), 
                                 selected = protocol == p,
                                 onClick = { protocol = p },
                                 label = { Text(p.labelAr) }
@@ -650,7 +657,7 @@ private fun ProviderEditorDialog(
                         verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         discoveredModels.take(12).forEach { m ->
-                            FilterChip(
+                            FilterChip(modifier = Modifier.minimumInteractiveComponentSize(), 
                                 selected = defaultModel == m,
                                 onClick = { defaultModel = m },
                                 label = { Text(m) }
@@ -662,7 +669,7 @@ private fun ProviderEditorDialog(
                 Text("تصنيف التكلفة:", style = MaterialTheme.typography.labelMedium)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     CostTier.entries.forEach { tier ->
-                        FilterChip(
+                        FilterChip(modifier = Modifier.minimumInteractiveComponentSize(), 
                             selected = costTier == tier,
                             onClick = { costTier = tier },
                             label = { Text(tier.labelAr) }
@@ -687,9 +694,7 @@ private fun ProviderEditorDialog(
                             feedback = urlErr
                             return@OutlinedButton
                         }
-                        val effectiveKey = apiKeyInput.trim().ifBlank {
-                            initial?.let { container.apiKeys.connectionKey(it.id) }.orEmpty()
-                        }
+                        val typedKey = apiKeyInput.trim()
                         val probe = ProviderConnection(
                             id = initial?.id ?: "probe",
                             name = name.ifBlank { "فحص" },
@@ -703,6 +708,11 @@ private fun ProviderEditorDialog(
                         checking = true
                         feedback = null
                         scope.launch {
+                            val effectiveKey = typedKey.ifBlank {
+                                initial?.let {
+                                    withContext(Dispatchers.IO) { container.apiKeys.connectionKey(it.id) }
+                                }.orEmpty()
+                            }
                             val res = container.providerConnector.testAuthAndFetchModels(probe, effectiveKey)
                             discoveredModels = res.models
                             if (defaultModel.isBlank() && res.models.isNotEmpty()) {

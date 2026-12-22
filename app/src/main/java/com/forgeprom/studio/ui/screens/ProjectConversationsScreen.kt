@@ -1,6 +1,9 @@
 package com.forgeprom.studio.ui.screens
 
+import com.forgeprom.studio.ui.components.showAppNotice
+
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -20,7 +23,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AddComment
 import androidx.compose.material.icons.outlined.DeleteOutline
-import androidx.compose.material.icons.outlined.Send
+import androidx.compose.material.icons.automirrored.outlined.Send
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -36,7 +39,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -69,8 +72,8 @@ fun ProjectConversationsScreen(
     projectId: Long,
     onOpenConversation: (Long) -> Unit
 ) {
-    val conversations by viewModel.conversations(projectId).collectAsState()
-    val error by viewModel.error.collectAsState()
+    val conversations by viewModel.conversations(projectId).collectAsStateWithLifecycle()
+    val error by viewModel.error.collectAsStateWithLifecycle()
     var creating by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf<ProjectConversationEntity?>(null) }
     var projectMissing by remember(projectId) { mutableStateOf(false) }
@@ -202,9 +205,9 @@ fun ProjectChatScreen(
     onOpenModels: () -> Unit,
     onOpenSettings: () -> Unit
 ) {
-    val state by viewModel.state.collectAsState()
-    val messagesState by viewModel.messages.collectAsState()
-    val hubState by container.providerConnections.state.collectAsState()
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    val messagesState by viewModel.messages.collectAsStateWithLifecycle()
+    val hubState by container.providerConnections.state.collectAsStateWithLifecycle()
     var draft by remember(conversationId) { mutableStateOf("") }
     var showCloudNotice by remember(conversationId) { mutableStateOf(false) }
     var showContinuityDialog by remember(conversationId) { mutableStateOf(false) }
@@ -271,7 +274,7 @@ fun ProjectChatScreen(
                             messages = messages.orEmpty()
                         )
                         com.forgeprom.studio.core.util.Exporter.copyToClipboard(chatContext, md)
-                        android.widget.Toast.makeText(chatContext, "تم نسخ المحادثة بصيغة Markdown", android.widget.Toast.LENGTH_SHORT).show()
+                        chatContext.showAppNotice("تم نسخ المحادثة بصيغة Markdown")
                     }) { Text("نسخ Markdown") }
                 }
             }
@@ -347,7 +350,7 @@ fun ProjectChatScreen(
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 com.forgeprom.studio.core.ai.ChatSelectionMode.entries.forEach { mode ->
-                    FilterChip(
+                    FilterChip(modifier = Modifier.minimumInteractiveComponentSize(), 
                         selected = hubState.chatSelectionMode == mode,
                         onClick = { container.providerConnections.setChatSelectionMode(mode) },
                         label = { Text(mode.labelAr) }
@@ -355,7 +358,7 @@ fun ProjectChatScreen(
                 }
                 if (hubState.chatSelectionMode == com.forgeprom.studio.core.ai.ChatSelectionMode.MANUAL) {
                     enabledConns.forEach { conn ->
-                        FilterChip(
+                        FilterChip(modifier = Modifier.minimumInteractiveComponentSize(), 
                             selected = hubState.selectedConnectionId == conn.id,
                             onClick = {
                                 container.providerConnections.setSelectedConnection(conn.id, conn.defaultModel)
@@ -521,7 +524,7 @@ fun ProjectChatScreen(
                 enabled = sendingEnabled && draft.isNotBlank(),
                 modifier = Modifier.height(56.dp)
             ) {
-                Icon(Icons.Outlined.Send, contentDescription = "إرسال الرسالة")
+                Icon(Icons.AutoMirrored.Outlined.Send, contentDescription = "إرسال الرسالة")
             }
         }
     }

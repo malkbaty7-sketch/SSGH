@@ -1,18 +1,16 @@
 package com.forgeprom.studio.ui.screens
 
 import com.forgeprom.studio.ui.components.ActionGroup
-import com.forgeprom.studio.ui.components.ScreenHeading
 import com.forgeprom.studio.ui.components.ScreenNotice
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Memory
 import androidx.compose.material3.Card
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
@@ -20,7 +18,8 @@ import androidx.compose.material3.OutlinedButton
 import com.forgeprom.studio.ui.i18n.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -42,8 +41,8 @@ import kotlinx.coroutines.launch
  */
 @Composable
 fun ModelsScreen(container: AppContainer, onOpenProviders: () -> Unit = {}) {
-    val settings by container.settings.settings.collectAsState(initial = AppSettings())
-    val hubState by container.providerConnections.state.collectAsState()
+    val settings by container.settings.settings.collectAsStateWithLifecycle(initialValue = AppSettings(), lifecycle = LocalLifecycleOwner.current.lifecycle)
+    val hubState by container.providerConnections.state.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     var statuses by remember { mutableStateOf<List<EngineStatus>?>(null) }
     var statusError by remember { mutableStateOf(false) }
@@ -91,7 +90,6 @@ fun ModelsScreen(container: AppContainer, onOpenProviders: () -> Unit = {}) {
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        ScreenHeading("المحركات", icon = Icons.Outlined.Memory)
 
         SectionCard("مزوّدو الذكاء الاصطناعي والمساعد التلقائي") {
             val enabledCount = hubState.connections.count { it.enabled }
@@ -108,6 +106,8 @@ fun ModelsScreen(container: AppContainer, onOpenProviders: () -> Unit = {}) {
                 Text("إدارة مزوّدي الذكاء الاصطناعي")
             }
         }
+
+        ApiKeysSection(container)
 
         if (statusError) ScreenNotice("تعذّر قراءة حالة المحركات.", action = "إعادة المحاولة") { modelRevision++ }
         else if (statuses == null) ScreenNotice("جارٍ قراءة حالة المحركات…", loading = true)
@@ -161,7 +161,7 @@ fun ModelsScreen(container: AppContainer, onOpenProviders: () -> Unit = {}) {
                     options.chunked(2).forEach { group ->
                         ActionGroup {
                             group.forEach { (id, name) ->
-                                FilterChip(
+                                FilterChip(modifier = Modifier.minimumInteractiveComponentSize(), 
                                     selected = current == id,
                                     enabled = id != container.neuralEngine.id || (neuralReady && !modelBusy),
                                     onClick = { scope.launch { container.settings.setEngineForTask(task, id) } },

@@ -11,7 +11,9 @@ import com.forgeprom.studio.domain.Critique
 import com.forgeprom.studio.domain.IdeaAnalyzer
 import com.forgeprom.studio.domain.PromptBuilder
 import com.forgeprom.studio.domain.QualityChecker
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -33,15 +35,18 @@ class GenerationViewModel(private val container: AppContainer) : ViewModel() {
     val state: StateFlow<State> = _state.asStateFlow()
     private var generationJob: Job? = null
 
-    fun analyze(idea: String, goal: String, tech: String) {
-        val draft = IdeaAnalyzer.analyze(idea, goal, tech)
-        container.session.clear()
-        container.session.draft = draft
-        container.session.sourceInstruction = idea
-        container.session.goal = goal
-        container.session.tech = tech
-        _state.value = State(draft = draft)
-        container.logActivity("analyze", draft.summary)
+    fun analyze(idea: String, goal: String, tech: String, onDone: () -> Unit = {}) {
+        viewModelScope.launch {
+            val draft = withContext(Dispatchers.Default) { IdeaAnalyzer.analyze(idea, goal, tech) }
+            container.session.clear()
+            container.session.draft = draft
+            container.session.sourceInstruction = idea
+            container.session.goal = goal
+            container.session.tech = tech
+            _state.value = State(draft = draft)
+            container.logActivity("analyze", draft.summary)
+            onDone()
+        }
     }
 
     fun updateSummary(summary: String) {
@@ -81,11 +86,20 @@ class GenerationViewModel(private val container: AppContainer) : ViewModel() {
                     isImageInspired = container.session.isImageInspired
                 )
                 val text = StringBuilder()
+                var lastUiUpdate = 0L
                 engine.stream(request).collect { event ->
                     when (event) {
                         is com.forgeprom.studio.core.ai.GenerationEvent.TextDelta -> {
                             text.append(event.text)
-                            _state.value = _state.value.copy(generation = UiState.Content(text.toString(), refreshing = true))
+                            // تهدئة تحديث الواجهة: إعادة قياس النص الكامل مع كل
+                            // دلتا مكلفة مع الردود الطويلة؛ 75ms كافية للسلاسة.
+                            val now = System.currentTimeMillis()
+                            if (now - lastUiUpdate >= 75) {
+                                lastUiUpdate = now
+                                _state.value = _state.value.copy(
+                                    generation = UiState.Content(text.toString(), refreshing = true)
+                                )
+                            }
                         }
                         is com.forgeprom.studio.core.ai.GenerationEvent.Completed -> {
                             text.clear()
@@ -99,9 +113,11 @@ class GenerationViewModel(private val container: AppContainer) : ViewModel() {
             } catch (e: Exception) {
                 // Honest fallback: preserve the local-first path when a cloud
                 // provider cannot serve the request.
-                val local = PromptBuilder.build(
-                    draft, container.session.tech, language, container.session.isImageInspired
-                )
+                val local = withContext(Dispatchers.Default) {
+                    PromptBuilder.build(
+                        draft, container.session.tech, language, container.session.isImageInspired
+                    )
+                }
                 _state.value = _state.value.copy(
                     error = "تعذر المحرك الافتراضي (" + (e.message ?: "") + ") — تم التوليد بالمحرك المحلي القاعدي."
                 )
@@ -110,10 +126,14 @@ class GenerationViewModel(private val container: AppContainer) : ViewModel() {
         }
     }
 
-    private fun finalize(draft: AnalysisDraft, promptText: String) {
-        val report = QualityChecker.check(promptText, draft, container.session.isImageInspired)
-        val fixed = if (report.score < 70) PromptBuilder.autoFix(promptText, report.missing) else promptText
-        val fixedReport = QualityChecker.check(fixed, draft, container.session.isImageInspired)
+    private suspend fun finalize(draft: AnalysisDraft, promptText: String) {
+        val isImageInspired = container.session.isImageInspired
+        val (fixed, fixedReport) = withContext(Dispatchers.Default) {
+            val report = QualityChecker.check(promptText, draft, isImageInspired)
+            val fixedText =
+                if (report.score < 70) PromptBuilder.autoFix(promptText, report.missing) else promptText
+            fixedText to QualityChecker.check(fixedText, draft, isImageInspired)
+        }
         container.session.draft = draft
         container.session.promptText = fixed
         container.session.report = fixedReport

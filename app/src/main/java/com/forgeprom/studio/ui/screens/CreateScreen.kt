@@ -1,6 +1,7 @@
 package com.forgeprom.studio.ui.screens
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -19,7 +20,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -58,7 +59,7 @@ fun CreateScreen(
     var idea by remember { mutableStateOf("") }
     var goal by remember { mutableStateOf("غير متأكد") }
     var tech by remember { mutableStateOf("اقترح لي") }
-    val customTemplates by container.customTemplates.templates.collectAsState()
+    val customTemplates by container.customTemplates.templates.collectAsStateWithLifecycle()
     var showSaveTemplate by remember { mutableStateOf(false) }
     var templateTitle by remember { mutableStateOf("") }
 
@@ -84,7 +85,7 @@ fun CreateScreen(
             )
             ActionGroup {
                 PromptTemplates.all.forEach { template ->
-                    FilterChip(
+                    FilterChip(modifier = Modifier.minimumInteractiveComponentSize(), 
                         selected = idea == template.idea,
                         onClick = {
                             idea = template.idea
@@ -107,7 +108,7 @@ fun CreateScreen(
             } else {
                 ActionGroup {
                     customTemplates.forEach { tpl ->
-                        FilterChip(
+                        FilterChip(modifier = Modifier.minimumInteractiveComponentSize(), 
                             selected = idea == tpl.body,
                             onClick = {
                                 idea = com.forgeprom.studio.core.settings.CustomTemplateStore.render(
@@ -166,7 +167,7 @@ fun CreateScreen(
                 GOALS.chunked(3).forEach { rowGoals ->
                     ActionGroup {
                         rowGoals.forEach { g ->
-                            FilterChip(selected = goal == g, onClick = { goal = g }, label = { Text(g) })
+                            FilterChip(modifier = Modifier.minimumInteractiveComponentSize(), selected = goal == g, onClick = { goal = g }, label = { Text(g) })
                         }
                     }
                 }
@@ -178,7 +179,7 @@ fun CreateScreen(
                 TECHS.chunked(3).forEach { rowTechs ->
                     ActionGroup {
                         rowTechs.forEach { t ->
-                            FilterChip(selected = tech == t, onClick = { tech = t }, label = { Text(t) })
+                            FilterChip(modifier = Modifier.minimumInteractiveComponentSize(), selected = tech == t, onClick = { tech = t }, label = { Text(t) })
                         }
                     }
                 }
@@ -188,8 +189,7 @@ fun CreateScreen(
         PrimaryActionButton(
             onClick = {
                 if (idea.isBlank()) return@PrimaryActionButton
-                viewModel.analyze(idea, goal, tech)
-                onAnalyzed()
+                viewModel.analyze(idea, goal, tech, onAnalyzed)
             },
             enabled = idea.isNotBlank(),
             modifier = Modifier.fillMaxWidth()

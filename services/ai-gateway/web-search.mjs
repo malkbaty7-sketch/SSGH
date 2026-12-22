@@ -1,4 +1,6 @@
-export const QUERY_LIMIT = 300;
+import { readBoundedJson } from './provider.mjs';
+
+const QUERY_LIMIT = 300;
 const RESULT_LIMIT = 8;
 
 export function webQuery(body) {
@@ -17,7 +19,7 @@ export function createWebSearch(key, fetcher = fetch) {
       signal: AbortSignal.timeout(8000), redirect: 'error',
     });
     if (!response.ok) throw new Error('Search provider unavailable');
-    const { web } = await response.json();
+    const { web } = await readBoundedJson(response, 1024 * 1024);
     const results = [];
     const seen = new Set();
     for (const entry of Array.isArray(web?.results) ? web.results : []) {

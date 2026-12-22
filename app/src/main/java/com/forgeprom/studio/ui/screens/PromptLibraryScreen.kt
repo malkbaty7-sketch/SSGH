@@ -1,6 +1,7 @@
 package com.forgeprom.studio.ui.screens
 
-import android.widget.Toast
+import com.forgeprom.studio.ui.components.showAppNotice
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -23,6 +24,8 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import com.forgeprom.studio.ui.i18n.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -38,11 +41,13 @@ import com.forgeprom.studio.core.data.PromptLibraryItem
 import com.forgeprom.studio.core.util.Exporter
 import com.forgeprom.studio.ui.components.EmptyState
 import com.forgeprom.studio.ui.components.PrimaryActionButton
-import com.forgeprom.studio.ui.components.ScreenHeading
 import com.forgeprom.studio.ui.components.ScreenNotice
 import com.forgeprom.studio.ui.components.observeScreenData
 import com.forgeprom.studio.domain.ArabicSearch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -56,6 +61,11 @@ fun PromptLibraryScreen(
     var retry by remember { mutableStateOf(0) }
     val result by observeScreenData(source, retry)
     var query by remember { mutableStateOf("") }
+    var debouncedQuery by remember { mutableStateOf("") }
+    LaunchedEffect(query) {
+        if (query.isNotBlank()) delay(200)
+        debouncedQuery = query
+    }
     val context = LocalContext.current
     val copiedMessage = stringResource(R.string.ui544)
     val copyFailedMessage = stringResource(R.string.ui545)
@@ -65,11 +75,7 @@ fun PromptLibraryScreen(
         Modifier.fillMaxSize().padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        ScreenHeading(
-            title = "الموجهات السابقة",
-            subtitle = "افتح أي موجه محفوظ أو انسخه مجدداً من مكتبتك.",
-            icon = Icons.Outlined.History
-        )
+        Text("افتح أي موجه محفوظ أو انسخه مجدداً من مكتبتك.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         OutlinedTextField(
             value = query,
             onValueChange = { query = it },
@@ -96,14 +102,16 @@ fun PromptLibraryScreen(
             ) { retry++ }
             else -> {
                 val prompts = loaded.getOrNull().orEmpty()
-                val visible = remember(prompts, query) {
-                    if (query.isBlank()) prompts
-                    else prompts.filter { prompt ->
-                        ArabicSearch.matches(
-                            listOf(prompt.title, prompt.projectName, prompt.content, prompt.goal, prompt.tech)
-                                .joinToString(" "),
-                            query
-                        )
+                val visible by produceState(prompts, prompts, debouncedQuery) {
+                    value = if (debouncedQuery.isBlank()) prompts
+                    else withContext(Dispatchers.Default) {
+                        prompts.filter { prompt ->
+                            ArabicSearch.matches(
+                                listOf(prompt.title, prompt.projectName, prompt.content, prompt.goal, prompt.tech)
+                                    .joinToString(" "),
+                                debouncedQuery
+                            )
+                        }
                     }
                 }
                 if (visible.isEmpty()) {
@@ -126,11 +134,7 @@ fun PromptLibraryScreen(
                                 onOpen = { onOpenPrompt(prompt.id) },
                                 onCopy = {
                                     val copied = Exporter.copyToClipboard(context, prompt.content)
-                                    Toast.makeText(
-                                        context,
-                                        if (copied) copiedMessage else copyFailedMessage,
-                                        Toast.LENGTH_SHORT
-                                    ).show()
+                                    context.showAppNotice(if (copied) copiedMessage else copyFailedMessage)
                                 }
                             )
                         }

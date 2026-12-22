@@ -48,3 +48,11 @@ test('generate throws generic error on upstream failure', async () => {
     global.fetch = originalFetch;
   }
 });
+
+test('bounded upstream JSON rejects oversized bodies', async () => {
+  const { readBoundedJson } = await import('./provider.mjs');
+  const ok = new Response(JSON.stringify({ a: 1 }), { headers: { 'Content-Type': 'application/json' } });
+  assert.deepEqual(await readBoundedJson(ok, 100), { a: 1 });
+  const big = new Response(JSON.stringify({ a: 'x'.repeat(500) }), { headers: { 'Content-Type': 'application/json' } });
+  await assert.rejects(() => readBoundedJson(big, 100), /too large/);
+});

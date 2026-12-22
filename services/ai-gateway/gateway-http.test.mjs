@@ -121,3 +121,18 @@ test('billing HTTP endpoint restricts issuance, isolates accounts, and reads upd
   assert.equal(paid.status, 'paid');
   assert.equal(paid.amountPaid, 1250);
 });
+
+test('failed authentication and authenticated reads are rate limited', async t => {
+  const request = await client(t, { authFailureLimit: 3, readLimitPerMinute: 2 });
+  assert.equal((await request('GET', '/v1/account', null)).status, 401);
+  assert.equal((await request('GET', '/v1/account', null)).status, 401);
+  assert.equal((await request('GET', '/v1/account', null)).status, 401);
+  const blocked = await request('GET', '/v1/account', null);
+  assert.equal(blocked.status, 429);
+  assert.ok(Number(blocked.retryAfter) > 0);
+  // حد القراءة لكل حساب مستقل عن حد فشل المصادقة.
+  assert.equal((await request('GET', '/v1/account', 'alice')).status, 200);
+  assert.equal((await request('GET', '/v1/account', 'alice')).status, 200);
+  assert.equal((await request('GET', '/v1/account', 'alice')).status, 429);
+  assert.equal((await request('GET', '/v1/account', 'bob')).status, 200);
+});

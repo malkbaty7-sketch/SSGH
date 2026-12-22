@@ -19,7 +19,10 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -50,9 +53,13 @@ class ProjectsViewModel(private val container: AppContainer) : ViewModel() {
         .map { it.size }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
 
-    @OptIn(ExperimentalCoroutinesApi::class)
-    val state: StateFlow<UiState<List<ProjectEntity>>> = _retry.flatMapLatest { 
-        combine(allProjects, _filter) { all, filter ->
+    @OptIn(ExperimentalCoroutinesApi::class, FlowPreview::class)
+    val state: StateFlow<UiState<List<ProjectEntity>>> = _retry.flatMapLatest {
+        // تهدئة كتابة البحث حتى لا يُعاد ترشيح كل المشاريع مع كل حرف.
+        val debouncedFilter = _filter
+            .debounce { filter -> if (filter.query.isBlank()) 0L else 200L }
+            .distinctUntilChanged()
+        combine(allProjects, debouncedFilter) { all, filter ->
             val filtered = all.filter { project ->
                 ProjectFilters.matches(
                     ProjectSearchFields(

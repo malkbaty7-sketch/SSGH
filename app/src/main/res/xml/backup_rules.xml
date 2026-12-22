@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Android 11 وأقدم: لا تُرفع قاعدة المشاريع ولا المفاتيح المشفرة ولا المسودات إلى نسخ Google. -->
+<!-- Android 11 وأقدم: لا تُرفع قاعدة المشاريع ولا المفاتيح ولا المسودات ولا مخازن المحادثة والقصة
+  والمهام والقوالب والمزودين والإعدادات (وفيها موافقة السحابة) إلى نسخ Google. -->
 <full-backup-content>
     <exclude domain="database" path="forgeprom.db" />
     <exclude domain="database" path="forgeprom.db-wal" />
@@ -7,4 +8,13 @@
     <exclude domain="sharedpref" path="forgeprom_secure_keys.xml" />
     <exclude domain="sharedpref" path="forgeprom_editor_drafts.xml" />
     <exclude domain="sharedpref" path="forgeprom_local_account.xml" />
+    <exclude domain="sharedpref" path="forgeprom_continuity.xml" />
+    <exclude domain="sharedpref" path="forgeprom_story_bible.xml" />
+    <exclude domain="sharedpref" path="story_notes.xml" />
+    <exclude domain="sharedpref" path="pending_scene_jobs.xml" />
+    <exclude domain="sharedpref" path="forgeprom_custom_templates.xml" />
+    <exclude domain="sharedpref" path="forgeprom_provider_hub.xml" />
+    <exclude domain="sharedpref" path="forgeprom_daily_usage.xml" />
+    <exclude domain="sharedpref" path="forgeprom_provider_metrics.xml" />
+    <exclude domain="file" path="datastore/forgeprom_settings.preferences_pb" />
 </full-backup-content>

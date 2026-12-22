@@ -3,14 +3,16 @@ package com.forgeprom.studio.core.jobs
 import android.content.Context
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
+import com.forgeprom.studio.core.ai.BoundedHttp
+import com.forgeprom.studio.core.ai.readBounded
 import com.forgeprom.studio.core.security.ApiKeyStore
+import com.forgeprom.studio.core.settings.SettingsStore
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl.Companion.toHttpUrl
-import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONObject
-import java.util.concurrent.TimeUnit
 
 /**
  * يتابع مهمة مشهد أُرسلت إلى طابور البوابة أثناء إغلاق التطبيق.
@@ -23,14 +25,9 @@ class SceneJobWorker(
     params: WorkerParameters
 ) : CoroutineWorker(appContext, params) {
 
-    private val client = OkHttpClient.Builder()
-        .connectTimeout(20, TimeUnit.SECONDS)
-        .readTimeout(30, TimeUnit.SECONDS)
-        .callTimeout(45, TimeUnit.SECONDS)
-        .followRedirects(false)
-        .followSslRedirects(false)
-        .retryOnConnectionFailure(false)
-        .build()
+    private val client = BoundedHttp.client(
+        connectSeconds = 20, readSeconds = 30, callSeconds = 45
+    ).newBuilder().retryOnConnectionFailure(false).build()
 
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
         val jobId = inputData.getString(KEY_JOB) ?: return@withContext Result.failure()
@@ -41,6 +38,12 @@ class SceneJobWorker(
             return@withContext failTerminal(store, jobId, job.promptId)
         }
 
+        // سحب موافقة السحابة يوقف المتابعة فوراً ودون أي شبكة.
+        val consent = runCatching {
+            SettingsStore(applicationContext).settings.first().cloudConsent
+        }.getOrDefault(false)
+        if (!consent) return@withContext cancelTerminal(store, jobId)
+
         val keys = ApiKeyStore(applicationContext)
         val base = runCatching { keys.openAiBaseUrl().trimEnd('/').toHttpUrl() }.getOrNull()
             ?: return@withContext failTerminal(store, jobId, promptId)
@@ -48,6 +51,13 @@ class SceneJobWorker(
             base.query != null || base.fragment != null
         ) {
             return@withContext failTerminal(store, jobId, promptId)
+        }
+        // لا يُرسل المفتاح ومعرّف المهمة إلا إلى عنوان الإرسال الأصلي نفسه؛
+        // سجل قديم بلا عنوان محفوظ لا يمكن التحقق منه فيُلغى بلا شبكة.
+        if (job.gatewayBaseUrl.isBlank() ||
+            job.gatewayBaseUrl.trimEnd('/') != base.toString().trimEnd('/')
+        ) {
+            return@withContext cancelTerminal(store, jobId)
         }
         val key = keys.openAiKey()
         if (key.isBlank()) return@withContext failTerminal(store, jobId, promptId)
@@ -66,7 +76,7 @@ class SceneJobWorker(
                         retryOrFail(store, jobId, promptId)
                     }
                 }
-                val data = JSONObject(response.body?.string().orEmpty())
+                val data = JSONObject(response.body.readBounded())
                 when (data.optString("status")) {
                     "done" -> {
                         val content = extractContent(data)
@@ -101,6 +111,12 @@ class SceneJobWorker(
         } else {
             Result.retry()
         }
+
+    /** إلغاء محلي صامت بلا شبكة وبلا إشعار فشل (سحب موافقة أو عنوان مختلف). */
+    private fun cancelTerminal(store: PendingSceneStore, jobId: String): Result {
+        store.removeJobRecord(jobId)
+        return Result.failure()
+    }
 
     private fun failTerminal(store: PendingSceneStore, jobId: String, promptId: Long): Result {
         store.removeJobRecord(jobId)

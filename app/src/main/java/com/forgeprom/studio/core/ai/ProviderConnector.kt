@@ -12,7 +12,6 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
-import java.util.concurrent.TimeUnit
 
 /** Result of a lightweight authentication + model-list check (no generation credit consumed). */
 data class AuthCheckResult(
@@ -49,12 +48,15 @@ interface ProviderExecutionTransport {
  * - Never logs API keys.
  */
 class ProviderConnector(
-    private val client: OkHttpClient = OkHttpClient.Builder()
-        .connectTimeout(20, TimeUnit.SECONDS)
-        .readTimeout(120, TimeUnit.SECONDS)
-        .followRedirects(false)
-        .followSslRedirects(false)
-        .build()
+    private val client: OkHttpClient = BoundedHttp.client(
+        connectSeconds = 20, readSeconds = 120, callSeconds = 300
+    ),
+    /**
+     * بوابة موافقة السحابة: تُفحص داخل اختباري الاتصال والتوليد نفسيهما
+     * قبل أي شبكة، لا في الواجهة فقط. الافتراضي مرفوض حتى يُحقن مصدر
+     * الموافقة الحقيقي من AppContainer.
+     */
+    private val cloudConsent: suspend () -> Boolean = { false }
 ) : ProviderExecutionTransport {
 
     private val jsonMedia = "application/json; charset=utf-8".toMediaType()
@@ -67,6 +69,7 @@ class ProviderConnector(
         connection: ProviderConnection,
         apiKey: String
     ): AuthCheckResult = withContext(Dispatchers.IO) {
+        if (!cloudConsent()) return@withContext consentDenied()
         val urlErr = EndpointPolicy.validateBaseUrl(connection.baseUrl)
         if (urlErr != null) {
             return@withContext AuthCheckResult(false, ConnectionHealth.PROTOCOL_ERROR, urlErr)
@@ -96,7 +99,7 @@ class ProviderConnector(
 
         runCatching {
             client.newCall(request).execute().use { resp ->
-                val body = resp.body?.string().orEmpty()
+                val body = resp.body.readBounded()
                 if (!resp.isSuccessful) {
                     val kind = ProviderErrorClassifier.classifyHttp(resp.code, body.take(400))
                     return@use AuthCheckResult(
@@ -132,6 +135,7 @@ class ProviderConnector(
         apiKey: String,
         model: String
     ): AuthCheckResult = withContext(Dispatchers.IO) {
+        if (!cloudConsent()) return@withContext consentDenied()
         runCatching {
             val reply = generate(
                 connection = connection.copy(enabled = true),
@@ -155,113 +159,6 @@ class ProviderConnector(
         }
     }
 
-    /**
-     * Analyzes an image using a Vision-capable provider connection (OpenAI-compatible,
-     * Gemini, or Anthropic) while enforcing EndpointPolicy and no-redirect security.
-     */
-    suspend fun analyzeImageWithConnection(
-        connection: ProviderConnection,
-        apiKey: String,
-        model: String,
-        bytes: ByteArray,
-        mime: String,
-        note: String
-    ): Result<ImageAnalysisResult> = withContext(Dispatchers.IO) {
-        runCatching {
-            validateBeforeCall(connection, apiKey)
-            val effectiveModel = model.ifBlank { connection.defaultModel }.trim()
-            if (effectiveModel.isBlank()) {
-                throw ProviderCallException(ProviderFailureKind.MODEL_UNAVAILABLE, message = "لم يُحدَّد معرّف نموذج الرؤية.")
-            }
-            val b64 = android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP)
-            val promptText = buildString {
-                append("حلّل هذه الصورة لواجهة/شاشة واذكر بإيجاز: نوع الشاشة، العناصر المرئية، التخطيط، الألوان الرئيسية، الحالات، والافتراضات.")
-                if (note.isNotBlank()) append("\nملاحظة المستخدم: ").append(note.trim())
-            }
-            val base = connection.baseUrl.trim().trimEnd('/')
-            val httpReq = when (connection.protocol) {
-                ProviderProtocol.OPENAI_COMPAT -> {
-                    val contentArr = JSONArray()
-                        .put(JSONObject().put("type", "text").put("text", promptText))
-                        .put(
-                            JSONObject()
-                                .put("type", "image_url")
-                                .put("image_url", JSONObject().put("url", "data:$mime;base64,$b64"))
-                        )
-                    val body = JSONObject()
-                        .put("model", effectiveModel)
-                        .put("messages", JSONArray().put(JSONObject().put("role", "user").put("content", contentArr)))
-                    Request.Builder()
-                        .url("$base/chat/completions")
-                        .apply { if (apiKey.isNotBlank()) header("Authorization", "Bearer $apiKey") }
-                        .post(body.toString().toRequestBody(jsonMedia))
-                        .build()
-                }
-                ProviderProtocol.GEMINI -> {
-                    val parts = JSONArray()
-                        .put(JSONObject().put("text", promptText))
-                        .put(
-                            JSONObject().put(
-                                "inlineData",
-                                JSONObject().put("mimeType", mime).put("data", b64)
-                            )
-                        )
-                    val body = JSONObject().put("contents", JSONArray().put(JSONObject().put("parts", parts)))
-                    val cleanModel = effectiveModel.removePrefix("models/")
-                    Request.Builder()
-                        .url("$base/v1beta/models/$cleanModel:generateContent")
-                        .header("x-goog-api-key", apiKey)
-                        .post(body.toString().toRequestBody(jsonMedia))
-                        .build()
-                }
-                ProviderProtocol.ANTHROPIC -> {
-                    val contentArr = JSONArray()
-                        .put(
-                            JSONObject()
-                                .put("type", "image")
-                                .put(
-                                    "source",
-                                    JSONObject()
-                                        .put("type", "base64")
-                                        .put("media_type", mime)
-                                        .put("data", b64)
-                                )
-                        )
-                        .put(JSONObject().put("type", "text").put("text", promptText))
-                    val body = JSONObject()
-                        .put("model", effectiveModel)
-                        .put("max_tokens", 1024)
-                        .put("messages", JSONArray().put(JSONObject().put("role", "user").put("content", contentArr)))
-                    Request.Builder()
-                        .url("$base/v1/messages")
-                        .header("x-api-key", apiKey)
-                        .header("anthropic-version", "2023-06-01")
-                        .post(body.toString().toRequestBody(jsonMedia))
-                        .build()
-                }
-            }
-            client.newCall(httpReq).execute().use { resp ->
-                val raw = resp.body?.string().orEmpty()
-                if (!resp.isSuccessful) {
-                    val kind = ProviderErrorClassifier.classifyHttp(resp.code, raw.take(400))
-                    throw ProviderCallException(kind, resp.code, "${kind.defaultMessageAr} (HTTP ${resp.code})")
-                }
-                val text = extractGeneratedText(connection.protocol, raw)
-                val lines = text.lineSequence().map { it.trim() }.filter { it.isNotBlank() }.toList()
-                ImageAnalysisResult(
-                    screenType = lines.firstOrNull()?.take(80) ?: "تحليل بصري (${connection.name})",
-                    components = lines.drop(1).take(6),
-                    colors = emptyMap(),
-                    layout = lines.drop(1).take(3).joinToString(" · "),
-                    states = emptyList(),
-                    assumptions = listOf("تم التحليل عبر ${connection.name} ($effectiveModel)"),
-                    confidence = 0.85f,
-                    rawText = text
-                )
-            }
-        }
-    }
-
     override suspend fun generate(
         connection: ProviderConnection,
         apiKey: String,
@@ -275,7 +172,7 @@ class ProviderConnector(
         }
         val httpReq = buildRequest(connection, apiKey, effectiveModel, request, stream = false)
         client.newCall(httpReq).execute().use { resp ->
-            val body = resp.body?.string().orEmpty()
+            val body = resp.body.readBounded()
             if (!resp.isSuccessful) {
                 val kind = ProviderErrorClassifier.classifyHttp(resp.code, body.take(500))
                 throw ProviderCallException(kind, resp.code, "${kind.defaultMessageAr} (HTTP ${resp.code})")
@@ -298,7 +195,7 @@ class ProviderConnector(
         val httpReq = buildRequest(connection, apiKey, effectiveModel, request, stream = true)
         client.newCall(httpReq).execute().use { resp ->
             if (!resp.isSuccessful) {
-                val body = resp.body?.string().orEmpty()
+                val body = resp.body.readBounded()
                 val kind = ProviderErrorClassifier.classifyHttp(resp.code, body.take(500))
                 throw ProviderCallException(kind, resp.code, "${kind.defaultMessageAr} (HTTP ${resp.code})")
             }
@@ -306,7 +203,7 @@ class ProviderConnector(
                 ?: throw ProviderCallException(ProviderFailureKind.PROTOCOL_INCOMPATIBLE)
             val full = StringBuilder()
             while (!source.exhausted()) {
-                val line = source.readUtf8Line() ?: break
+                val line = source.readBoundedLine() ?: break
                 if (!line.startsWith("data:")) continue
                 val payload = line.substring(5).trim()
                 if (payload == "[DONE]") break
@@ -316,7 +213,7 @@ class ProviderConnector(
                     ProviderProtocol.ANTHROPIC -> StreamingProtocol.anthropicText(payload)
                 }
                 if (delta.isNotEmpty()) {
-                    full.append(delta)
+                    full.appendBounded(delta)
                     emit(GenerationEvent.TextDelta(delta))
                 }
             }
@@ -326,6 +223,13 @@ class ProviderConnector(
             emit(GenerationEvent.Completed(full.toString()))
         }
     }.flowOn(Dispatchers.IO)
+
+    private fun consentDenied(): AuthCheckResult = AuthCheckResult(
+        ok = false,
+        health = ConnectionHealth.PROTOCOL_ERROR,
+        messageAr = "موافقة السحابة غير ممنوحة — فعّلها من الإعدادات قبل اختبار الاتصال، " +
+            "لأن الاختبار يرسل مفتاح API إلى المزوّد وقد يستهلك رصيداً."
+    )
 
     private fun validateBeforeCall(connection: ProviderConnection, apiKey: String) {
         if (!connection.enabled) {
