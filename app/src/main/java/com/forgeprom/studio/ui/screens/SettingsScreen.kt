@@ -3,7 +3,7 @@ package com.forgeprom.studio.ui.screens
 import com.forgeprom.studio.ui.components.ActionGroup
 import com.forgeprom.studio.ui.components.PrimaryActionButton
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.minimumInteractiveComponentSize
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
