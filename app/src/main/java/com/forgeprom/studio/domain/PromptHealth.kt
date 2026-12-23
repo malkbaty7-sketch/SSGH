@@ -174,8 +174,8 @@ object PromptHealth {
     }
 
     private fun report(findings: List<HealthFinding>): PromptHealthReport {
-        val penalty = findings.sumOf {
-            when (it.severity) {
+        val penalty = findings.fold(0) { acc, finding ->
+            acc + when (finding.severity) {
                 HealthSeverity.HIGH -> 15
                 HealthSeverity.MEDIUM -> 7
                 HealthSeverity.LOW -> 3
