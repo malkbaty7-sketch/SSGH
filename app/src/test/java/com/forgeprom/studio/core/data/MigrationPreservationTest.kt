@@ -30,7 +30,11 @@ class MigrationPreservationTest {
         context.deleteDatabase(name)
         createV3(name)
         val db = Room.databaseBuilder(context, ForgepromDatabase::class.java, name)
-            .addMigrations(ForgepromDatabase.MIGRATION_3_4, ForgepromDatabase.MIGRATION_4_5)
+            .addMigrations(
+                ForgepromDatabase.MIGRATION_3_4,
+                ForgepromDatabase.MIGRATION_4_5,
+                ForgepromDatabase.MIGRATION_5_6
+            )
             .build()
         try {
             runBlocking(Dispatchers.IO) {
