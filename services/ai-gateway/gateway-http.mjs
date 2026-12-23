@@ -4,6 +4,7 @@ import { generate, generateStream } from './provider.mjs';
 import { BillingError } from './billing.mjs';
 import { webQuery } from './web-search.mjs';
 import { meteredGeneration, tokenCounts } from './usage.mjs';
+import { gatewayError, isPlainObject, validateMessages, validateQuery } from './validate.mjs';
 
 const REQUEST_ID = /^[A-Za-z0-9._-]{1,128}$/;
 
@@ -42,6 +43,11 @@ export function createGateway({
     res.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', ...headers });
     res.end(JSON.stringify(payload));
   }
+  // خطأ موحد { error, code } — code إضافي لا يكسر عميلًا يقرأ error فقط.
+  function sendError(res, status, code, message, retryAfterSeconds = null) {
+    const err = gatewayError(status, code, message, retryAfterSeconds);
+    return send(res, err.status, err.body, err.headers);
+  }
 
   const server = createServer(async (req, res) => {
     const incoming = req.headers['x-request-id'];
@@ -73,8 +79,8 @@ export function createGateway({
         authFailures, req.socket?.remoteAddress ?? 'unknown', authFailureLimit, authWindowMs
       );
       if (retryAfter) {
-        return send(res, 429, { error: 'Too many failed authentication attempts' },
-          { 'Retry-After': String(retryAfter) });
+        return sendError(res, 429, 'auth_rate_limited',
+          'Too many failed authentication attempts', retryAfter);
       }
       return send(res, 401, { error: 'Unauthorized' });
     }
@@ -82,7 +88,7 @@ export function createGateway({
     if (req.method === 'GET') {
       const retryAfter = windowHit(readCounts, account.key, readLimitPerMinute, 60_000);
       if (retryAfter) {
-        return send(res, 429, { error: 'Read limit reached' }, { 'Retry-After': String(retryAfter) });
+        return sendError(res, 429, 'read_rate_limited', 'Read limit reached', retryAfter);
       }
     }
     if (req.method === 'GET' && req.url === '/metrics') {
@@ -110,11 +116,11 @@ export function createGateway({
     }
     if (req.url === '/v1/web/search') {
       if (!webSearch || req.method !== 'POST') return send(res, 404, { error: 'Not found' });
-      if (active >= 4) return send(res, 429, { error: 'Gateway busy' }, { 'Retry-After': '2' });
+      if (active >= 4) return sendError(res, 429, 'gateway_busy', 'Gateway busy', 2);
       active++;
       try {
         const retryAfter = await takeQuota(account);
-        if (retryAfter) return send(res, 429, { error: 'Account limit reached' }, { 'Retry-After': String(retryAfter) });
+        if (retryAfter) return sendError(res, 429, 'account_rate_limited', 'Account limit reached', retryAfter);
         const chunks = [];
         let length = 0;
         for await (const chunk of req.iterator({ destroyOnReturn: false })) {
@@ -133,11 +139,11 @@ export function createGateway({
     }
     if (billing && req.url === '/v1/billing/invoices' && ['GET', 'POST'].includes(req.method)) {
       if (req.method === 'POST' && !account.admin) return send(res, 403, { error: 'Forbidden' });
-      if (active >= 4) return send(res, 429, { error: 'Gateway busy' }, { 'Retry-After': '2' });
+      if (active >= 4) return sendError(res, 429, 'gateway_busy', 'Gateway busy', 2);
       active++;
       try {
         const retryAfter = await takeQuota(account);
-        if (retryAfter) return send(res, 429, { error: 'Account limit reached' }, { 'Retry-After': String(retryAfter) });
+        if (retryAfter) return sendError(res, 429, 'account_rate_limited', 'Account limit reached', retryAfter);
         if (req.method === 'GET') return send(res, 200, { invoices: await billing.list(account.key) });
         const chunks = [];
         let length = 0;
@@ -185,13 +191,13 @@ export function createGateway({
     })[`${req.method}:${book[2] ?? ''}`];
     const enqueue = jobs && req.url === '/v1/jobs';
     if (!storyAction && (req.method !== 'POST' || (!enqueue && req.url !== '/v1/chat/completions'))) return send(res, 404, { error: 'Not found' });
-    if (active >= 4) return send(res, 429, { error: 'Gateway busy' }, { 'Retry-After': '2' });
+    if (active >= 4) return sendError(res, 429, 'gateway_busy', 'Gateway busy', 2);
     active++;
     try {
       let retryAfter;
       try { retryAfter = await takeQuota(account); }
       catch { return send(res, 503, { error: 'Quota service unavailable' }); }
-      if (retryAfter) return send(res, 429, { error: 'Account limit reached' }, { 'Retry-After': String(retryAfter) });
+      if (retryAfter) return sendError(res, 429, 'account_rate_limited', 'Account limit reached', retryAfter);
       if (storyAction === 'remove') {
         try { await story.remove(account.key, book[1]); return send(res, 200, { deleted: true }); }
         catch { return send(res, 503, { error: 'Story index unavailable' }); }
@@ -212,7 +218,10 @@ export function createGateway({
       }
       let body;
       try { body = JSON.parse(Buffer.concat(chunks).toString('utf8')); }
-      catch { return send(res, 400, { error: 'Invalid JSON' }); }
+      catch { return sendError(res, 400, 'invalid_json', 'Invalid JSON'); }
+      if (!isPlainObject(body)) {
+        return sendError(res, 400, 'invalid_body', 'Expected a JSON object body');
+      }
       if (storyAction) {
         try {
           if (storyAction === 'begin') {
@@ -248,23 +257,23 @@ export function createGateway({
             const result = await story.index(account.key, book[1], chapter, chunks, generation ?? null);
             return send(res, 200, { chunks: chunks.length, generation: result?.generation ?? generation ?? 0 });
           }
-          const query = typeof body?.query === 'string' ? body.query.trim() : '';
-          if (!query || query.length > 2000) return send(res, 400, { error: 'Expected query up to 2000 UTF-16 units' });
-          return send(res, 200, { passages: await story.search(account.key, book[1], query) });
+          const validatedQuery = validateQuery(body?.query);
+          if (!validatedQuery.ok) {
+            return send(res, validatedQuery.status, validatedQuery.body, validatedQuery.headers);
+          }
+          return send(res, 200, { passages: await story.search(account.key, book[1], validatedQuery.query) });
         } catch { return send(res, 503, { error: 'Story index or embedding provider unavailable' }); }
       }
-      const messages = body?.messages;
-      const streaming = body?.stream === true;
-      if (!Array.isArray(messages) || messages.length < 1 || messages.length > 8 ||
-          !messages.every(m => m && ['system', 'user', 'assistant'].includes(m.role) && typeof m.content === 'string')) {
-        return send(res, 400, { error: 'Expected text messages' });
-      }
+      const validated = validateMessages(body);
+      if (!validated.ok) return send(res, validated.status, validated.body, validated.headers);
+      const messages = validated.messages;
+      const streaming = validated.streaming;
       if (streaming && enqueue) {
         return send(res, 400, { error: 'Streaming cannot be queued' });
       }
       if (enqueue) {
         try {
-          const id = await jobs.enqueue(account.key, messages.map(({ role, content }) => ({ role, content })));
+          const id = await jobs.enqueue(account.key, messages);
           return send(res, 202, { id, status: 'queued' }, { Location: `/v1/jobs/${id}` });
         } catch { return send(res, 503, { error: 'Job service unavailable' }); }
       }
