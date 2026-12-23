@@ -8,6 +8,8 @@ import com.forgeprom.studio.core.data.ProjectEntity
 import com.forgeprom.studio.core.data.ProjectMessageEntity
 import com.forgeprom.studio.core.data.PromptEntity
 import com.forgeprom.studio.core.data.PromptVersionEntity
+import com.forgeprom.studio.core.data.CharacterCardEntity
+import com.forgeprom.studio.core.data.CinematicEpisodeEntity
 import com.forgeprom.studio.core.data.StoryBookEntity
 import com.forgeprom.studio.core.data.StoryBookPartEntity
 
@@ -26,6 +28,10 @@ data class BackupImportPlan(
     val messagesToInsert: List<ProjectMessageEntity>,
     val booksToInsert: List<StoryBookEntity>,
     val partsToInsert: List<StoryBookPartEntity>,
+    val episodesToInsert: List<CinematicEpisodeEntity> = emptyList(),
+    val charactersToInsert: List<CharacterCardEntity> = emptyList(),
+    val episodesSkipped: Int = 0,
+    val charactersSkipped: Int = 0,
     val skippedProjectIds: Set<Long>,
     val projectsSkipped: Int,
     val booksSkipped: Int
@@ -38,6 +44,8 @@ data class BackupImportPlan(
         fun from(
             document: BackupDocument,
             existingBook: (String) -> Boolean = { false },
+            existingEpisode: (String) -> Boolean = { false },
+            existingCharacter: (String) -> Boolean = { false },
             existingProject: (BackupProject) -> Long?
         ): BackupImportPlan {
             val projectIdMap = linkedMapOf<Long, Long>()
@@ -206,6 +214,37 @@ data class BackupImportPlan(
                 }
             }
 
+            val episodes = mutableListOf<CinematicEpisodeEntity>()
+            var episodesSkipped = 0
+            for (episode in document.episodes) {
+                if (existingEpisode(episode.id)) {
+                    episodesSkipped++
+                    continue
+                }
+                episodes += CinematicEpisodeEntity(
+                    id = episode.id,
+                    title = episode.title,
+                    boardJson = episode.boardJson,
+                    updatedAt = episode.updatedAt
+                )
+            }
+            val characters = mutableListOf<CharacterCardEntity>()
+            var charactersSkipped = 0
+            for (character in document.characters) {
+                if (existingCharacter(character.id)) {
+                    charactersSkipped++
+                    continue
+                }
+                characters += CharacterCardEntity(
+                    id = character.id,
+                    name = character.name,
+                    identityPrompt = character.identityPrompt,
+                    wardrobe = character.wardrobe,
+                    negativeRules = character.negativeRules,
+                    updatedAt = character.updatedAt
+                )
+            }
+
             return BackupImportPlan(
                 projectsToInsert = projects,
                 promptsToInsert = prompts,
@@ -217,6 +256,10 @@ data class BackupImportPlan(
                 messagesToInsert = messages,
                 booksToInsert = books,
                 partsToInsert = parts,
+                episodesToInsert = episodes,
+                charactersToInsert = characters,
+                episodesSkipped = episodesSkipped,
+                charactersSkipped = charactersSkipped,
                 skippedProjectIds = skippedProjectIds,
                 projectsSkipped = projectsSkipped,
                 booksSkipped = booksSkipped

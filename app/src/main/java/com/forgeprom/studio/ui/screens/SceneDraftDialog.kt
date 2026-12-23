@@ -23,6 +23,9 @@ import com.forgeprom.studio.core.AppContainer
 import com.forgeprom.studio.core.data.StoryBookEntity
 import com.forgeprom.studio.core.ai.LocalNeuralEngine
 import com.forgeprom.studio.core.ai.OpenAiCompatEngine
+import com.forgeprom.studio.core.story.ExcerptCitation
+import com.forgeprom.studio.core.story.IndexProgress
+import com.forgeprom.studio.core.story.IndexProgressStore
 import kotlinx.coroutines.flow.first
 import com.forgeprom.studio.core.util.Exporter
 import com.forgeprom.studio.domain.StoryAnalysis
@@ -63,7 +66,10 @@ internal fun SceneDraftDialog(
     var brief by remember { mutableStateOf("") }
     var includeNotes by remember { mutableStateOf(false) }
     var relevantOnly by remember { mutableStateOf(false) }
-    val relevantNotes = remember(brief, notes) { StoryContext.retrieve(brief, notes) }
+    val relevantNotes = remember(brief, notes) {
+        StoryContext.retrieve(brief, notes).takeIf { it.isNotBlank() }
+            ?.let { ExcerptCitation.localNotes(it) }.orEmpty()
+    }
     var semantic by remember(brief, notes) { mutableStateOf<String?>(null) }
     val outgoingNotes = if (!includeNotes) "" else semantic ?: if (relevantOnly) relevantNotes else notes
     var analysis by remember { mutableStateOf<String?>(null) }
@@ -103,7 +109,8 @@ internal fun SceneDraftDialog(
     var confirmDelete by remember { mutableStateOf(false) }
     var bookParts by remember(key) { mutableStateOf(emptyList<String>()) }
     var uploadedParts by remember(key) { mutableIntStateOf(0) }
-    var deletedIndex by remember(key) { mutableStateOf(false) }
+    var indexGeneration by remember(key) { mutableIntStateOf(0) }
+    val indexProgressStore = remember(context) { IndexProgressStore(context) }
     var uploadSession by remember(key) { mutableStateOf<(suspend (String, JSONObject?) -> JSONObject)?>(null) }
     var selectedBook by remember(key) { mutableStateOf<StoryBookEntity?>(null) }
     var preparedAsPdf by remember(key) { mutableStateOf(true) }
@@ -111,8 +118,19 @@ internal fun SceneDraftDialog(
         .collectAsStateWithLifecycle(initialValue = emptyList(), lifecycle = LocalLifecycleOwner.current.lifecycle)
     fun resetUploadProgress() {
         uploadedParts = 0
-        deletedIndex = false
+        indexGeneration = 0
         uploadSession = null
+    }
+    /** يستعيد تقدم فهرسة محفوظًا إن طابق عدد أجزاء الكتاب المجهز. */
+    fun restoreSavedProgress(totalParts: Int) {
+        val saved = indexProgressStore.load(key)
+        if (saved != null && saved.matches(totalParts) && !saved.isComplete) {
+            uploadedParts = saved.uploadedParts
+            indexGeneration = saved.generation
+            message = "وُجد تقدم فهرسة محفوظ: ${saved.uploadedParts} من ${saved.totalParts} جزءًا. المتابعة لا تعيد رفع المكتمل."
+        } else {
+            resetUploadProgress()
+        }
     }
     fun clearBookImport() {
         bookParts = emptyList()
@@ -130,8 +148,10 @@ internal fun SceneDraftDialog(
                 } else {
                     bookParts = parts
                     selectedBook = book
-                    resetUploadProgress()
-                    message = "جُهّز ${parts.size} جزءًا من مكتبة الكتب. لم يُرسل أي نص."
+                    restoreSavedProgress(parts.size)
+                    if (uploadedParts == 0) {
+                        message = "جُهّز ${parts.size} جزءًا من مكتبة الكتب. لم يُرسل أي نص."
+                    }
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -188,8 +208,11 @@ internal fun SceneDraftDialog(
                             if (pdf) PdfExcerpt.readBook(context, it) else EpubBook.read(it)
                         }
                     }
-                    message = if (bookParts.isEmpty()) "لم يُعثر على نص قابل للاستخراج؛ لا يدعم التطبيق OCR."
-                        else "جُهّز ${bookParts.size} جزءًا محليًا. لم يُرسل أي نص."
+                    if (bookParts.isNotEmpty()) restoreSavedProgress(bookParts.size)
+                    if (uploadedParts == 0) {
+                        message = if (bookParts.isEmpty()) "لم يُعثر على نص قابل للاستخراج؛ لا يدعم التطبيق OCR."
+                            else "جُهّز ${bookParts.size} جزءًا محليًا. لم يُرسل أي نص."
+                    }
                 } catch (e: CancellationException) {
                     throw e
                 } catch (_: Exception) {
@@ -219,23 +242,56 @@ internal fun SceneDraftDialog(
                     return@launch
                 }
                 val send = uploadSession ?: engine.storyIndexSession(storyBookId()).also { uploadSession = it }
-                if (!deletedIndex) {
-                    semantic = null
-                    send("delete", null)
-                    deletedIndex = true
+                // فهرسة ذرية: تُبنى نسخة جديدة في جيل مرحلي، ولا يتبدل
+                // الفهرس الفعّال إلا عند commit بعد اكتمال كل الأجزاء؛
+                // الفهرس القديم يبقى قابلًا للبحث طوال الرفع.
+                if (indexGeneration == 0) {
+                    val begun = send(
+                        "begin",
+                        JSONObject().put("totalChapters", bookParts.size)
+                    )
+                    indexGeneration = begun.optInt("generation", 0)
+                    require(indexGeneration > 0) { "Gateway did not start staging" }
+                    uploadedParts = 0
+                    indexProgressStore.save(
+                        IndexProgress(key, bookParts.size, 0, indexGeneration, System.currentTimeMillis())
+                    )
                 }
                 while (uploadedParts < bookParts.size) {
                     val part = uploadedParts
-                    send("chapters", JSONObject().put("chapter", part + 1).put("text", bookParts[part]))
+                    send(
+                        "chapters",
+                        JSONObject()
+                            .put("chapter", part + 1)
+                            .put("text", bookParts[part])
+                            .put("generation", indexGeneration)
+                    )
                     uploadedParts++
+                    indexProgressStore.save(
+                        IndexProgress(
+                            key, bookParts.size, uploadedParts,
+                            indexGeneration, System.currentTimeMillis()
+                        )
+                    )
                 }
-                message = "اكتملت فهرسة الكتاب (${bookParts.size} جزءًا)."
+                send(
+                    "commit",
+                    JSONObject()
+                        .put("generation", indexGeneration)
+                        .put("totalChapters", bookParts.size)
+                )
+                indexProgressStore.clear(key)
+                message = "اكتملت فهرسة الكتاب ذريًا (${bookParts.size} جزءًا) وتبدّل الفهرس الفعّال."
                 clearBookImport()
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
-                message = if (deletedIndex) "توقف الرفع وقد يكون الفهرس جزئيًا. يمكنك متابعة الأجزاء المتبقية."
-                    else "لم يتأكد حذف الفهرس السابق. لم يبدأ رفع النص؛ يمكنك إعادة المحاولة."
+                message = if (indexGeneration > 0) {
+                    "توقف الرفع عند الجزء $uploadedParts من ${bookParts.size}؛ الفهرس القديم لم يُمس، " +
+                        "والتقدم محفوظ على الجهاز للاستئناف دون إعادة رفع المكتمل."
+                } else {
+                    "لم تبدأ الفهرسة المرحلية على البوابة. لم يُمس الفهرس الحالي؛ يمكنك إعادة المحاولة."
+                }
             } finally {
                 busy = false
             }
@@ -260,15 +316,23 @@ internal fun SceneDraftDialog(
                 when (action) {
                     "search" -> {
                         val passages = result.getJSONArray("passages")
-                        semantic = (0 until minOf(passages.length(), 5)).joinToString("\n\n") {
-                            passages.getJSONObject(it).getString("content")
-                        }.take(900)
+                        semantic = (0 until minOf(passages.length(), 5)).joinToString("\n\n") { i ->
+                            val passage = passages.getJSONObject(i)
+                            ExcerptCitation.format(
+                                bookTitle = selectedBook?.title,
+                                chapter = passage.optInt("chapter", -1).takeIf { it >= 0 },
+                                chunk = passage.optInt("chunk", -1).takeIf { it >= 0 },
+                                content = passage.getString("content")
+                            )
+                        }.take(1_400)
                         includeNotes = true
                         message = "تم البحث في الفهرس؛ راجع المقتطفات المعروضة قبل التوليد."
                     }
                     "delete" -> {
                         semantic = null
-                        message = "حُذف الفهرس من البوابة المهيّأة."
+                        indexProgressStore.clear(key)
+                        resetUploadProgress()
+                        message = "حُذف فهرس هذا الكتاب من البوابة المهيّأة."
                     }
                     else -> message = "حُفظت ملاحظات الفصل في الفهرس."
                 }
@@ -477,15 +541,15 @@ internal fun SceneDraftDialog(
                                     Text("حفظ الأجزاء في مكتبة الكتب المحلية")
                                 }
                             }
-                            Text("الاستبدال ليس ذريًا: يُحذف الفهرس السابق أولًا، ثم يُرسل النص الكامل القابل للاستخراج إلى البوابة. قد يبقى الفهرس الجديد جزئيًا إذا توقف الرفع.")
-                            Text("الأجزاء المؤكدة: $uploadedParts من ${bookParts.size}. المتابعة متاحة ما دامت النافذة مفتوحة.")
+                            Text("الفهرسة ذرية: يُبنى فهرس جديد مرحليًا على البوابة ولا يتبدل الفهرس الفعّال إلا بعد اكتمال كل الأجزاء؛ القديم يبقى قابلًا للبحث أثناء الرفع.")
+                            Text("الأجزاء المؤكدة: $uploadedParts من ${bookParts.size}. التقدم محفوظ على الجهاز، والاستئناف متاح بعد إغلاق النافذة أو التطبيق دون إعادة رفع المكتمل.")
                             OutlinedButton(enabled = !busy, onClick = { uploadBook() }) {
-                                Text(if (deletedIndex) "متابعة رفع الأجزاء المتبقية" else "تأكيد استبدال الفهرس ورفع النص")
+                                Text(if (indexGeneration > 0) "متابعة رفع الأجزاء المتبقية" else "بدء الفهرسة الذرية ورفع النص")
                             }
                             TextButton(enabled = !busy, onClick = {
                                 val attempted = uploadSession != null
                                 clearBookImport()
-                                message = if (attempted) "أُلغي الاستيراد المحلي. لا يعيد الإلغاء الفهرس السابق."
+                                message = if (attempted) "أُلغي الاستيراد المحلي؛ الفهرس الفعّال على البوابة لم يُمس، والتقدم المحفوظ يتيح الاستئناف لاحقًا."
                                     else "أُلغي تجهيز الكتاب دون إرسال النص."
                             }) { Text("التخلي عن الاستيراد") }
                         }

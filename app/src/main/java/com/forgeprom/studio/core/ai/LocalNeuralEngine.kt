@@ -7,6 +7,7 @@ import android.os.Process
 import android.system.Os
 import com.forgeprom.studio.core.settings.AppSettings
 import com.forgeprom.studio.core.settings.PromptLanguage
+import com.forgeprom.studio.core.settings.UsageCounterSink
 import com.google.mediapipe.tasks.genai.llminference.LlmInference
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -15,9 +16,13 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.security.MessageDigest
 
 /** Inference and the imported model stay on the device. No network fallback in this engine. */
-class LocalNeuralEngine(context: Context) : AiEngine {
+class LocalNeuralEngine(
+    context: Context,
+    private val usageCounters: UsageCounterSink? = null
+) : AiEngine {
     private val app = context.applicationContext
     private val directory = File(app.noBackupFilesDir, "neural-model")
     private val model = File(directory, "model.task")
@@ -43,38 +48,67 @@ class LocalNeuralEngine(context: Context) : AiEngine {
             .setMaxTokens(CONTEXT_TOKENS).build()
     )
 
-    suspend fun install(uri: Uri) = withContext(Dispatchers.IO) {
-        lock.withLock {
-            require(supportedDevice)
-            check(directory.isDirectory || directory.mkdirs())
-            val pending = File(directory, "pending.task")
-            try {
-                var bytes = 0L
-                requireNotNull(app.contentResolver.openInputStream(uri)).use { input ->
-                    pending.outputStream().use { output ->
-                        val buffer = ByteArray(64 * 1024)
-                        while (true) {
-                            ensureActive()
-                            val n = input.read(buffer)
-                            if (n < 0) break
-                            bytes += n
-                            require(bytes <= MAX_MODEL_BYTES)
-                            output.write(buffer, 0, n)
+    /** بصمة SHA-256 للحزمة المثبّتة فعليًا، أو null إن لم تُثبّت/لم تُسجل. */
+    fun installedFingerprint(): String? =
+        app.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getString(KEY_FINGERPRINT, null)
+            ?.takeIf { model.isFile }
+
+    /**
+     * تثبيت مع تحقق بصمة: تُحسب SHA-256 أثناء النسخ، فإذا أُعلنت بصمة
+     * متوقعة ولم تطابق رُفض الملف قبل أن يحل محل النموذج الحالي.
+     */
+    suspend fun install(uri: Uri, declaredSha256: String? = null): NeuralModelCatalog.Verification =
+        withContext(Dispatchers.IO) {
+            lock.withLock {
+                require(supportedDevice)
+                check(directory.isDirectory || directory.mkdirs())
+                val pending = File(directory, "pending.task")
+                try {
+                    var bytes = 0L
+                    val digest = MessageDigest.getInstance("SHA-256")
+                    requireNotNull(app.contentResolver.openInputStream(uri)).use { input ->
+                        pending.outputStream().use { output ->
+                            val buffer = ByteArray(64 * 1024)
+                            while (true) {
+                                ensureActive()
+                                val n = input.read(buffer)
+                                if (n < 0) break
+                                bytes += n
+                                require(bytes <= MAX_MODEL_BYTES)
+                                digest.update(buffer, 0, n)
+                                output.write(buffer, 0, n)
+                            }
                         }
                     }
+                    require(bytes > 0)
+                    val actual = digest.digest().joinToString("") { "%02x".format(it) }
+                    val verification = NeuralModelCatalog.verify(actual, declaredSha256)
+                    when (verification) {
+                        NeuralModelCatalog.Verification.RejectedMismatch ->
+                            throw IllegalArgumentException("Model fingerprint mismatch")
+                        NeuralModelCatalog.Verification.RejectedMalformedDeclared ->
+                            throw IllegalArgumentException("Declared fingerprint is not SHA-256")
+                        else -> Unit
+                    }
+                    open(pending).use { /* Validate the bundle before replacing the current model. */ }
+                    ensureActive()
+                    Os.rename(pending.absolutePath, model.absolutePath)
+                    app.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                        .edit().putString(KEY_FINGERPRINT, actual).apply()
+                    verification
+                } finally {
+                    pending.delete()
                 }
-                require(bytes > 0)
-                open(pending).use { /* Validate the bundle before replacing the current model. */ }
-                ensureActive()
-                Os.rename(pending.absolutePath, model.absolutePath)
-            } finally {
-                pending.delete()
             }
         }
-    }
 
     suspend fun remove() = withContext(Dispatchers.IO) {
-        lock.withLock { check(!model.exists() || model.delete()) }
+        lock.withLock {
+            check(!model.exists() || model.delete())
+            app.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .edit().remove(KEY_FINGERPRINT).apply()
+        }
     }
 
     override suspend fun generate(request: GenerationRequest): Result<String> = withContext(Dispatchers.IO) {
@@ -99,7 +133,7 @@ class LocalNeuralEngine(context: Context) : AiEngine {
             } catch (e: LinkageError) {
                 Result.failure(IllegalStateException("تعذّر تشغيل مكتبة النموذج على هذا الجهاز.", e))
             }
-        }
+        }.also { usageCounters?.record(id, label, success = it.isSuccess) }
     }
 
     override suspend fun analyzeImage(bytes: ByteArray, mime: String, note: String): Result<ImageAnalysisResult> =
@@ -108,6 +142,8 @@ class LocalNeuralEngine(context: Context) : AiEngine {
     private companion object {
         const val MAX_MODEL_BYTES = 4L * 1024 * 1024 * 1024
         const val CONTEXT_TOKENS = 2048
+        const val PREFS_NAME = "forgeprom_neural_model"
+        const val KEY_FINGERPRINT = "installed_sha256"
     }
 }
 

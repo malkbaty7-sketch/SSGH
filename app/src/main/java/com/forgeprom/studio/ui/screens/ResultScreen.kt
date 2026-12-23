@@ -35,6 +35,7 @@ import com.forgeprom.studio.core.AppContainer
 import com.forgeprom.studio.core.data.PromptEntity
 import com.forgeprom.studio.core.data.ProjectEntity
 import com.forgeprom.studio.core.util.Exporter
+import com.forgeprom.studio.domain.PromptAutoImprover
 import org.json.JSONArray
 import org.json.JSONObject
 import kotlinx.coroutines.launch
@@ -61,6 +62,7 @@ fun ResultScreen(container: AppContainer, onSaved: (Long) -> Unit) {
     var promptText by remember { mutableStateOf(session.promptText) }
     var projectName by remember { mutableStateOf("") }
 
+    var improvementInstruction by remember { mutableStateOf<String?>(null) }
     var saving by remember { mutableStateOf(false) }
     var saveError by remember { mutableStateOf(false) }
 
@@ -128,6 +130,33 @@ fun ResultScreen(container: AppContainer, onSaved: (Long) -> Unit) {
                             Section("أقسام ناقصة (خُصم 7 لكل قسم)", report.missing)
                         }
                         Section("تفاصيل الفحص", report.findings)
+                        OutlinedButton(
+                            onClick = {
+                                improvementInstruction = PromptAutoImprover
+                                    .buildImprovementInstruction(promptText, report, critique)
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("تحسين تلقائي محلي: إعداد توجيه التحسين") }
+                        improvementInstruction?.let { instruction ->
+                            Text(
+                                "توجيه تحسين مبني محليًا من تقرير الجودة والنقد. انسخه إلى أي محرك تختاره؛ " +
+                                    "لا يُرسل تلقائيًا إلى أي جهة ولا يغيّر موجّهك حتى تطبق النتيجة بنفسك.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            OutlinedTextField(
+                                value = instruction,
+                                onValueChange = { improvementInstruction = it },
+                                label = { Text("توجيه التحسين القابل للتحرير") },
+                                minLines = 6,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            OutlinedButton(onClick = {
+                                if (Exporter.copyToClipboard(context, instruction)) {
+                                    context.showAppNotice("تم النسخ إلى الحافظة")
+                                }
+                            }) { Text("نسخ توجيه التحسين") }
+                        }
                     }
                 }
                 5 -> {

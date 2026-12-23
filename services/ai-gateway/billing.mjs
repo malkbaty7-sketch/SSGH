@@ -1,5 +1,4 @@
-import { Pool } from 'pg';
-import { assertSafeDatabaseUrl } from './db-url.mjs';
+import { createPool } from './db.mjs';
 import { readBoundedJson } from './provider.mjs';
 
 export class BillingError extends Error {
@@ -35,8 +34,7 @@ export function createBilling(database, secret, rawCustomers, { pool, fetcher = 
   const customers = new Map(Object.entries(mapping).map(([id, customer]) => [`user:${id}`, customer]));
   if (!customers.size || [...customers.values()].some(c => typeof c !== 'string' || !customerPattern.test(c)) ||
       new Set(customers.values()).size !== customers.size) throw new Error('Invalid or shared Stripe customer mapping');
-  if (!pool) assertSafeDatabaseUrl(database);
-  const db = pool ?? new Pool({ connectionString: database });
+  const db = pool ?? createPool(database);
   async function stripe(path, fields, idempotencyKey) {
     const response = await fetcher(`https://api.stripe.com/v1/${path}`, {
       method: fields ? 'POST' : 'GET',

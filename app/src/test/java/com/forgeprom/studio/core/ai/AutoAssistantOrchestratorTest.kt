@@ -251,4 +251,110 @@ class AutoAssistantOrchestratorTest {
         assertEquals("p2", (resumed as OrchestratorResult.Success).connectionId)
         assertEquals("تكملة الإجابة دون تكرار", resumed.text)
     }
+
+    @Test
+    fun paidRequestIsNeverAutoResentToAnotherPaidConnection() = runTest {
+        val (store, apiKeys) = setupStore()
+        store.setChatSelectionMode(ChatSelectionMode.AUTO)
+        store.setRoutingPolicy(ProviderRoutingPolicy.SELECTED_INCLUDING_PAID)
+        store.upsert(
+            ProviderConnection(
+                id = "paid-1", name = "Paid 1", baseUrl = "https://a.example/v1",
+                defaultModel = "m1", enabled = true, allowAutoFailover = true,
+                priority = 10, costTier = CostTier.PAID
+            ),
+            newApiKey = "k1"
+        )
+        store.upsert(
+            ProviderConnection(
+                id = "paid-2", name = "Paid 2", baseUrl = "https://b.example/v1",
+                defaultModel = "m2", enabled = true, allowAutoFailover = true,
+                priority = 20, costTier = CostTier.PAID
+            ),
+            newApiKey = "k2"
+        )
+        val called = mutableListOf<String>()
+        val orchestrator = AutoAssistantOrchestrator(store, apiKeys, object : ProviderExecutionTransport {
+            override suspend fun generate(c: ProviderConnection, k: String, m: String, r: GenerationRequest): String {
+                called.add(c.id)
+                if (c.id == "paid-1") {
+                    throw ProviderCallException(ProviderFailureKind.SERVICE_UNAVAILABLE, 503)
+                }
+                return "من البديل المدفوع"
+            }
+        })
+        val res = orchestrator.execute(sampleRequest)
+        assertTrue(res is OrchestratorResult.Failure)
+        // لا إعادة محاولة على نفس الاتصال ولا تبديل لبديل مدفوع
+        assertEquals(listOf("paid-1"), called)
+        assertTrue((res as OrchestratorResult.Failure).messageAr.contains("لا يُحتسب مرتين"))
+    }
+
+    @Test
+    fun retryAfterBlocksImmediateRetryButFreeFailoverStillWorks() = runTest {
+        val (store, apiKeys) = setupStore()
+        store.setChatSelectionMode(ChatSelectionMode.AUTO)
+        store.setRoutingPolicy(ProviderRoutingPolicy.FREE_ONLY)
+        store.upsert(
+            ProviderConnection(
+                id = "free-1", name = "Free 1", baseUrl = "https://a.example/v1",
+                defaultModel = "m1", enabled = true, allowAutoFailover = true,
+                priority = 10, costTier = CostTier.FREE
+            ),
+            newApiKey = "k1"
+        )
+        store.upsert(
+            ProviderConnection(
+                id = "free-2", name = "Free 2", baseUrl = "https://b.example/v1",
+                defaultModel = "m2", enabled = true, allowAutoFailover = true,
+                priority = 20, costTier = CostTier.FREE
+            ),
+            newApiKey = "k2"
+        )
+        val called = mutableListOf<String>()
+        val orchestrator = AutoAssistantOrchestrator(store, apiKeys, object : ProviderExecutionTransport {
+            override suspend fun generate(c: ProviderConnection, k: String, m: String, r: GenerationRequest): String {
+                called.add(c.id)
+                if (c.id == "free-1") {
+                    throw ProviderCallException(
+                        ProviderFailureKind.SERVICE_UNAVAILABLE, 503,
+                        retryAfterSeconds = 30L, requestId = "req-7"
+                    )
+                }
+                return "من البديل المجاني"
+            }
+        })
+        val res = orchestrator.execute(sampleRequest)
+        assertTrue(res is OrchestratorResult.Success)
+        // free-1 مرة واحدة فقط: احترام Retry-After بلا إعادة فورية
+        assertEquals(listOf("free-1", "free-2"), called)
+    }
+
+    @Test
+    fun freeTransientFailureRetriesOnceOnSameConnection() = runTest {
+        val (store, apiKeys) = setupStore()
+        store.setChatSelectionMode(ChatSelectionMode.AUTO)
+        store.setRoutingPolicy(ProviderRoutingPolicy.FREE_ONLY)
+        store.upsert(
+            ProviderConnection(
+                id = "free-1", name = "Free 1", baseUrl = "https://a.example/v1",
+                defaultModel = "m1", enabled = true, allowAutoFailover = true,
+                priority = 10, costTier = CostTier.FREE
+            ),
+            newApiKey = "k1"
+        )
+        var attempts = 0
+        val orchestrator = AutoAssistantOrchestrator(store, apiKeys, object : ProviderExecutionTransport {
+            override suspend fun generate(c: ProviderConnection, k: String, m: String, r: GenerationRequest): String {
+                attempts++
+                if (attempts == 1) {
+                    throw ProviderCallException(ProviderFailureKind.TRANSIENT_NETWORK)
+                }
+                return "نجح في الإعادة"
+            }
+        })
+        val res = orchestrator.execute(sampleRequest)
+        assertTrue(res is OrchestratorResult.Success)
+        assertEquals(2, attempts)
+    }
 }

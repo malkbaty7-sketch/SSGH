@@ -8,9 +8,10 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
 /**
- * قاعدة البيانات المحلية — Room، الإصدار 5.
+ * قاعدة البيانات المحلية — Room، الإصدار 6.
  * v2 أضاف سجل الإصدارات؛ v3 أضاف محادثات المشروع؛ v4 يضيف الكتب وأجزاءها؛
- * v5 يضيف فهارس مفاتيح الربط والترتيب فقط (إضافي، لا يمس البيانات).
+ * v5 يضيف فهارس مفاتيح الربط والترتيب فقط؛ v6 يضيف لوحات الحلقات
+ * وبطاقات الشخصيات (إضافي، لا يمس البيانات القائمة).
  */
 @Database(
     entities = [
@@ -24,9 +25,11 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         ProjectConversationEntity::class,
         ProjectMessageEntity::class,
         StoryBookEntity::class,
-        StoryBookPartEntity::class
+        StoryBookPartEntity::class,
+        CinematicEpisodeEntity::class,
+        CharacterCardEntity::class
     ],
-    version = 5,
+    version = 6,
     exportSchema = false
 )
 abstract class ForgepromDatabase : RoomDatabase() {
@@ -40,6 +43,7 @@ abstract class ForgepromDatabase : RoomDatabase() {
     abstract fun projectConversationDao(): ProjectConversationDao
     abstract fun projectMessageDao(): ProjectMessageDao
     abstract fun storyBookDao(): StoryBookDao
+    abstract fun cinematicBoardDao(): CinematicBoardDao
 
     companion object {
 
@@ -121,9 +125,30 @@ abstract class ForgepromDatabase : RoomDatabase() {
             "CREATE INDEX IF NOT EXISTS `index_prompt_versions_promptId_createdAt_id` ON `prompt_versions` (`promptId`, `createdAt`, `id`)"
         )
 
+        /** v6: جدولا لوحات الحلقات وبطاقات الشخصيات — إنشاء إضافي فقط. */
+        val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                CINEMATIC_BOARD_MIGRATION_STATEMENTS.forEach { db.execSQL(it) }
+            }
+        }
+
+        internal val CINEMATIC_BOARD_MIGRATION_STATEMENTS = listOf(
+            "CREATE TABLE IF NOT EXISTS `cinematic_episodes` (" +
+                "`id` TEXT NOT NULL, `title` TEXT NOT NULL, `boardJson` TEXT NOT NULL, " +
+                "`updatedAt` INTEGER NOT NULL, PRIMARY KEY(`id`))",
+            "CREATE INDEX IF NOT EXISTS `index_cinematic_episodes_updatedAt` " +
+                "ON `cinematic_episodes` (`updatedAt`)",
+            "CREATE TABLE IF NOT EXISTS `character_cards` (" +
+                "`id` TEXT NOT NULL, `name` TEXT NOT NULL, `identityPrompt` TEXT NOT NULL, " +
+                "`wardrobe` TEXT NOT NULL, `negativeRules` TEXT NOT NULL, " +
+                "`updatedAt` INTEGER NOT NULL, PRIMARY KEY(`id`))",
+            "CREATE INDEX IF NOT EXISTS `index_character_cards_updatedAt` " +
+                "ON `character_cards` (`updatedAt`)"
+        )
+
         fun build(context: Context): ForgepromDatabase =
             Room.databaseBuilder(context, ForgepromDatabase::class.java, "forgeprom.db")
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
                 .fallbackToDestructiveMigrationOnDowngrade()
                 .build()
     }

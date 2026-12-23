@@ -9,6 +9,8 @@ import com.forgeprom.studio.core.data.ProjectEntity
 import com.forgeprom.studio.core.data.PromptEntity
 import com.forgeprom.studio.core.data.ProjectConversationEntity
 import com.forgeprom.studio.core.data.ProjectMessageEntity
+import com.forgeprom.studio.core.data.CharacterCardEntity
+import com.forgeprom.studio.core.data.CinematicEpisodeEntity
 import com.forgeprom.studio.core.data.StoryBookEntity
 import com.forgeprom.studio.core.data.StoryBookPartEntity
 import com.forgeprom.studio.domain.ArabicSearch
@@ -27,7 +29,27 @@ data class RestorePreview(
     val attachmentsToAdd: Int,
     val booksToAdd: Int,
     val projectsSkipped: Int,
-    val booksSkipped: Int
+    val booksSkipped: Int,
+    val episodesToAdd: Int = 0,
+    val charactersToAdd: Int = 0,
+    val episodesSkipped: Int = 0,
+    val charactersSkipped: Int = 0
+)
+
+/** نطاق التصدير: كامل، أو بلا كتب، أو كتب فقط (تقسيم ضمن سقف التوافق). */
+enum class BackupScope { FULL, WITHOUT_BOOKS, BOOKS_ONLY }
+
+/** معاينة حجم قبل التصدير: أعداد وحجم فعلي محسوب من المستند نفسه. */
+data class ExportPreview(
+    val scope: BackupScope,
+    val jsonBytes: Long,
+    val fitsLimit: Boolean,
+    val projects: Int,
+    val prompts: Int,
+    val books: Int,
+    val bookBytes: Long,
+    val episodes: Int,
+    val characters: Int
 )
 
 data class RestoreReport(
@@ -37,9 +59,14 @@ data class RestoreReport(
     val attachmentsRestored: Int = 0,
     val projectsSkipped: Int = 0,
     val booksRestored: Int = 0,
-    val booksSkipped: Int = 0
+    val booksSkipped: Int = 0,
+    val episodesRestored: Int = 0,
+    val charactersRestored: Int = 0,
+    val episodesSkipped: Int = 0,
+    val charactersSkipped: Int = 0
 ) {
-    val totalRestored: Int get() = projectsRestored + promptsRestored + promptVersionsRestored + attachmentsRestored + booksRestored
+    val totalRestored: Int get() = projectsRestored + promptsRestored + promptVersionsRestored +
+        attachmentsRestored + booksRestored + episodesRestored + charactersRestored
 }
 
 /**
@@ -51,46 +78,84 @@ data class RestoreReport(
  */
 class BackupRepository(private val db: ForgepromDatabase) {
 
-    suspend fun exportJson(exportedAt: String = OffsetDateTime.now().toString()): String =
-        withContext(Dispatchers.IO) {
+    suspend fun exportJson(
+        exportedAt: String = OffsetDateTime.now().toString(),
+        scope: BackupScope = BackupScope.FULL
+    ): String = withContext(Dispatchers.IO) {
+        document(exportedAt, scope).toJson()
+    }
+
+    /** يحسب الحجم الفعلي لكل نطاق قبل الكتابة؛ لا يكتب أي ملف. */
+    suspend fun previewExport(scope: BackupScope): ExportPreview = withContext(Dispatchers.IO) {
+        val doc = document(OffsetDateTime.now().toString(), scope, enforceLimits = false)
+        val bytes = runCatching { SimpleJson.utf8Length(doc.toJson()) }
+            .getOrElse { BackupRules.MAX_FILE_BYTES.toLong() + 1 }
+        ExportPreview(
+            scope = scope,
+            jsonBytes = bytes,
+            fitsLimit = bytes <= BackupRules.MAX_FILE_BYTES,
+            projects = doc.projects.size,
+            prompts = doc.prompts.size,
+            books = doc.storyBooks.size,
+            bookBytes = doc.storyBookParts.sumOf { SimpleJson.utf8Length(it.content) },
+            episodes = doc.episodes.size,
+            characters = doc.characters.size
+        )
+    }
+
+    private suspend fun document(
+        exportedAt: String,
+        scope: BackupScope,
+        enforceLimits: Boolean = true
+    ): BackupDocument =
+        db.withTransaction {
             // Snapshot all collections in one transaction so a concurrent
             // project/book edit cannot produce a half-consistent file.
-            db.withTransaction {
-                val promptVersionCount = db.promptVersionDao().countAll()
-                if (promptVersionCount > BackupRules.MAX_PROMPT_VERSIONS) {
-                    throw JsonSizeLimitException("Too many prompt versions for one backup")
-                }
-                val bookCount = db.storyBookDao().bookCount()
-                val bookParts = db.storyBookDao().partCount()
-                val bookBytes = db.storyBookDao().contentBytes()
-                if (bookCount > BackupRules.MAX_BOOKS || bookParts > BackupRules.MAX_BOOK_PARTS ||
-                    bookBytes > BackupRules.MAX_FILE_BYTES
-                ) {
-                    throw JsonSizeLimitException("Story books are too large for one backup")
-                }
-                val document = BackupDocument(
-                    exportedAt = exportedAt,
-                    projects = db.projectDao().allOnce().map { it.toBackup() },
-                    prompts = db.promptDao().allOnce().map { it.toBackup() },
-                    promptVersions = db.promptVersionDao().allOnce().map { it.toBackup() },
-                    analyses = db.analysisDao().allOnce().map { it.toBackup() },
-                    editorFiles = db.editorFileDao().allOnce().map { it.toBackup() },
-                    imageAnalyses = db.imageAnalysisDao().allOnce().map { it.toBackup() },
-                    conversations = db.projectConversationDao().allOnce().map { it.toBackup() },
-                    messages = db.projectMessageDao().allOnce().map { it.toBackup() },
-                    storyBooks = db.storyBookDao().allBooksOnce().map { it.toBackup() },
-                    storyBookParts = db.storyBookDao().allPartsOnce().map { it.toBackup() }
-                )
-                document.toJson()
+            val promptVersionCount = db.promptVersionDao().countAll()
+            if (enforceLimits && scope != BackupScope.BOOKS_ONLY && promptVersionCount > BackupRules.MAX_PROMPT_VERSIONS) {
+                throw JsonSizeLimitException("Too many prompt versions for one backup")
+            }
+            val bookCount = db.storyBookDao().bookCount()
+            val bookParts = db.storyBookDao().partCount()
+            val bookBytes = db.storyBookDao().contentBytes()
+            if (enforceLimits && scope != BackupScope.WITHOUT_BOOKS &&
+                (bookCount > BackupRules.MAX_BOOKS || bookParts > BackupRules.MAX_BOOK_PARTS ||
+                    bookBytes > BackupRules.MAX_FILE_BYTES)
+            ) {
+                throw JsonSizeLimitException("Story books are too large for one backup")
+            }
+            val full = BackupDocument(
+                exportedAt = exportedAt,
+                projects = db.projectDao().allOnce().map { it.toBackup() },
+                prompts = db.promptDao().allOnce().map { it.toBackup() },
+                promptVersions = db.promptVersionDao().allOnce().map { it.toBackup() },
+                analyses = db.analysisDao().allOnce().map { it.toBackup() },
+                editorFiles = db.editorFileDao().allOnce().map { it.toBackup() },
+                imageAnalyses = db.imageAnalysisDao().allOnce().map { it.toBackup() },
+                conversations = db.projectConversationDao().allOnce().map { it.toBackup() },
+                messages = db.projectMessageDao().allOnce().map { it.toBackup() },
+                storyBooks = db.storyBookDao().allBooksOnce().map { it.toBackup() },
+                storyBookParts = db.storyBookDao().allPartsOnce().map { it.toBackup() },
+                episodes = db.cinematicBoardDao().allEpisodesOnce().map { it.toBackup() },
+                characters = db.cinematicBoardDao().allCharactersOnce().map { it.toBackup() }
+            )
+            when (scope) {
+                BackupScope.FULL -> full
+                BackupScope.WITHOUT_BOOKS -> full.withoutBooks()
+                BackupScope.BOOKS_ONLY -> full.booksOnly()
             }
         }
 
     suspend fun previewRestore(document: BackupDocument, rawJson: String): RestorePreview = withContext(Dispatchers.IO) {
         val existingByKey = db.projectDao().allOnce().associateBy { projectKey(it.name, it.createdAt) }
         val existingBookIds = db.storyBookDao().allBooksOnce().mapTo(HashSet()) { it.id }
+        val existingEpisodeIds = db.cinematicBoardDao().allEpisodesOnce().mapTo(HashSet()) { it.id }
+        val existingCharacterIds = db.cinematicBoardDao().allCharactersOnce().mapTo(HashSet()) { it.id }
         val plan = BackupImportPlan.from(
             document = document,
             existingBook = { it in existingBookIds },
+            existingEpisode = { it in existingEpisodeIds },
+            existingCharacter = { it in existingCharacterIds },
             existingProject = { project -> existingByKey[projectKey(project.name, project.createdAt)]?.id }
         )
         RestorePreview(
@@ -103,7 +168,11 @@ class BackupRepository(private val db: ForgepromDatabase) {
             attachmentsToAdd = plan.attachmentsToInsert,
             booksToAdd = plan.booksToInsert.size,
             projectsSkipped = plan.projectsSkipped,
-            booksSkipped = plan.booksSkipped
+            booksSkipped = plan.booksSkipped,
+            episodesToAdd = plan.episodesToInsert.size,
+            charactersToAdd = plan.charactersToInsert.size,
+            episodesSkipped = plan.episodesSkipped,
+            charactersSkipped = plan.charactersSkipped
         )
     }
 
@@ -116,9 +185,13 @@ class BackupRepository(private val db: ForgepromDatabase) {
             val existingByKey = db.projectDao().allOnce()
                 .associateBy { projectKey(it.name, it.createdAt) }
             val existingBookIds = db.storyBookDao().allBooksOnce().mapTo(HashSet()) { it.id }
+            val existingEpisodeIds = db.cinematicBoardDao().allEpisodesOnce().mapTo(HashSet()) { it.id }
+            val existingCharacterIds = db.cinematicBoardDao().allCharactersOnce().mapTo(HashSet()) { it.id }
             val plan = BackupImportPlan.from(
                 document = document,
                 existingBook = { it in existingBookIds },
+                existingEpisode = { it in existingEpisodeIds },
+                existingCharacter = { it in existingCharacterIds },
                 existingProject = { project -> existingByKey[projectKey(project.name, project.createdAt)]?.id }
             )
             projectsSkipped = plan.projectsSkipped
@@ -170,6 +243,8 @@ class BackupRepository(private val db: ForgepromDatabase) {
                 db.storyBookDao().insertBook(planned.copy(projectId = projectId, promptId = promptId))
             }
             plan.partsToInsert.chunked(100).forEach { db.storyBookDao().insertParts(it) }
+            plan.episodesToInsert.forEach { db.cinematicBoardDao().upsertEpisode(it) }
+            plan.charactersToInsert.forEach { db.cinematicBoardDao().upsertCharacter(it) }
 
             RestoreReport(
                 projectsRestored = projectIdMap.size,
@@ -181,7 +256,11 @@ class BackupRepository(private val db: ForgepromDatabase) {
                     val pid = if (planned.projectId == 0L) 0L else projectIdMap[planned.projectId]
                     pid != null
                 },
-                booksSkipped = booksSkipped
+                booksSkipped = booksSkipped,
+                episodesRestored = plan.episodesToInsert.size,
+                charactersRestored = plan.charactersToInsert.size,
+                episodesSkipped = plan.episodesSkipped,
+                charactersSkipped = plan.charactersSkipped
             )
         }
     }
@@ -238,4 +317,13 @@ private fun StoryBookEntity.toBackup(): BackupStoryBook = BackupStoryBook(
 
 private fun StoryBookPartEntity.toBackup(): BackupStoryBookPart = BackupStoryBookPart(
     bookId = bookId, partIndex = partIndex, content = content
+)
+
+private fun CinematicEpisodeEntity.toBackup(): BackupEpisode = BackupEpisode(
+    id = id, title = title, boardJson = boardJson, updatedAt = updatedAt
+)
+
+private fun CharacterCardEntity.toBackup(): BackupCharacter = BackupCharacter(
+    id = id, name = name, identityPrompt = identityPrompt,
+    wardrobe = wardrobe, negativeRules = negativeRules, updatedAt = updatedAt
 )

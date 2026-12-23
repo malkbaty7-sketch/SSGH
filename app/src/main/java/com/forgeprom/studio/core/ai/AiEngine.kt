@@ -1,6 +1,7 @@
 package com.forgeprom.studio.core.ai
 
 import com.forgeprom.studio.core.security.ApiKeyStore
+import com.forgeprom.studio.core.settings.UsageCounterSink
 import com.forgeprom.studio.core.settings.AppSettings
 import com.forgeprom.studio.core.settings.SettingsStore
 import com.forgeprom.studio.domain.IdeaAnalyzer
@@ -87,7 +88,9 @@ interface AiEngine {
  * المحرك المحلي — يعمل فعلياً دون إنترنت عبر محلل قواعدي عربي.
  * هذا المحرك قاعدي، وهو منفصل عن المحرك العصبي الاختياري.
  */
-class LocalRulesEngine : AiEngine {
+class LocalRulesEngine(
+    private val usageCounters: UsageCounterSink? = null
+) : AiEngine {
     override val id = "local.rules"
     override val label = "محرك محلي (قاعدي، دون إنترنت)"
     override val isLocal = true
@@ -100,9 +103,12 @@ class LocalRulesEngine : AiEngine {
     )
 
     override suspend fun generate(request: GenerationRequest): Result<String> {
-        if (request.assistantSystemInstruction != null) return Result.failure(
+        if (request.assistantSystemInstruction != null) {
+            usageCounters?.record(id, label, success = false)
+            return Result.failure(
             UnsupportedOperationException("المحرك المحلي القاعدي لا يدعم المحادثة الحرة. اختر نموذجاً عصبياً مثبّتاً أو محركاً سحابياً بعد الموافقة.")
-        )
+            )
+        }
         return withContext(Dispatchers.Default) {
             runCatching {
                 val draft = IdeaAnalyzer.analyze(
@@ -112,7 +118,7 @@ class LocalRulesEngine : AiEngine {
                 )
                 PromptBuilder.build(draft, request.tech, request.promptLanguage, request.isImageInspired)
             }
-        }
+        }.also { usageCounters?.record(id, label, success = it.isSuccess) }
     }
 
     override fun stream(request: GenerationRequest): Flow<GenerationEvent> = flow {

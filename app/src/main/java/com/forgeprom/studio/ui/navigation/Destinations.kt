@@ -18,6 +18,8 @@ object Destinations {
     const val STORY_BOOKS = "story-books"
     const val CINEMATIC_STUDIO = "cinematic-studio"
     const val PROVIDERS = "providers"
+    const val CINEMATIC_PROMPT = "cinematic-prompt"
+    const val EPISODE_BOARD = "episode-board"
 
     const val PROJECT_DETAIL = "project/{id}"
     fun projectDetail(id: Long) = "project/" + id

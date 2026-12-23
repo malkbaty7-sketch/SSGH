@@ -18,6 +18,12 @@ object BackupRules {
     const val MAX_TEXT_CHARS = 400_000
     const val MAX_JSON_CHARS = 400_000
     const val MAX_BOOK_PART_CHARS = 10_000
+    const val MAX_EPISODES = 1_000
+    const val MAX_CHARACTERS = 1_000
+    const val MAX_EPISODE_JSON_CHARS = 400_000
+    // الغلاف المشفر أكبر من النص الصريح بنحو الثلث (Base64)؛ سقف قراءته أوسع
+    // بينما يبقى سقف النص الصريح بعد فك التشفير هو MAX_FILE_BYTES نفسه.
+    const val MAX_ENCRYPTED_FILE_BYTES = 12 * 1024 * 1024
 }
 
 data class BackupProject(
@@ -125,6 +131,23 @@ data class BackupStoryBookPart(
     val content: String
 )
 
+/** لوحة حلقة SH01..SH20 كما تُحفظ (JSON حزمة الحلقة نفسه). */
+data class BackupEpisode(
+    val id: String,
+    val title: String,
+    val boardJson: String,
+    val updatedAt: Long = 0L
+)
+
+data class BackupCharacter(
+    val id: String,
+    val name: String,
+    val identityPrompt: String,
+    val wardrobe: String = "",
+    val negativeRules: String = "",
+    val updatedAt: Long = 0L
+)
+
 /**
  * مستند النسخ الاحتياطي — يعرض مشاريع المستخدم وموجّاته وملحقاتها.
  *
@@ -142,13 +165,27 @@ data class BackupDocument(
     val conversations: List<BackupConversation> = emptyList(),
     val messages: List<BackupMessage> = emptyList(),
     val storyBooks: List<BackupStoryBook> = emptyList(),
-    val storyBookParts: List<BackupStoryBookPart> = emptyList()
+    val storyBookParts: List<BackupStoryBookPart> = emptyList(),
+    val episodes: List<BackupEpisode> = emptyList(),
+    val characters: List<BackupCharacter> = emptyList()
 ) {
 
     val isEmpty: Boolean
         get() = projects.isEmpty() && prompts.isEmpty() && promptVersions.isEmpty() && analyses.isEmpty() &&
             editorFiles.isEmpty() && imageAnalyses.isEmpty() && conversations.isEmpty() &&
-            messages.isEmpty() && storyBooks.isEmpty() && storyBookParts.isEmpty()
+            messages.isEmpty() && storyBooks.isEmpty() && storyBookParts.isEmpty() &&
+            episodes.isEmpty() && characters.isEmpty()
+
+    /** نسخة بلا كتب: تقسيم يبقي كل ملف ضمن سقف التوافق 8 MiB. */
+    fun withoutBooks(): BackupDocument = copy(storyBooks = emptyList(), storyBookParts = emptyList())
+
+    /** ملف كتب فقط: يُستعاد دمجًا كأي نسخة، والكتب الموجودة تُتخطى. */
+    fun booksOnly(): BackupDocument = copy(
+        projects = emptyList(), prompts = emptyList(), promptVersions = emptyList(),
+        analyses = emptyList(), editorFiles = emptyList(), imageAnalyses = emptyList(),
+        conversations = emptyList(), messages = emptyList(),
+        episodes = emptyList(), characters = emptyList()
+    )
 
     fun toJson(): String {
         val bookBytes = storyBookParts.sumOf { SimpleJson.utf8Length(it.content) }
@@ -162,6 +199,11 @@ data class BackupDocument(
         require(storyBookParts.all { it.content.length <= BackupRules.MAX_BOOK_PART_CHARS }) {
             "Story book part is too large"
         }
+        require(episodes.size <= BackupRules.MAX_EPISODES) { "Too many episodes" }
+        require(episodes.all { it.boardJson.length <= BackupRules.MAX_EPISODE_JSON_CHARS }) {
+            "Episode is too large"
+        }
+        require(characters.size <= BackupRules.MAX_CHARACTERS) { "Too many characters" }
         val json = SimpleJson.stringifyLimited(
         linkedMapOf<String, Any?>(
             "format" to BackupRules.FORMAT,
@@ -176,7 +218,10 @@ data class BackupDocument(
             "conversations" to conversations.map { it.toMap() },
             "messages" to messages.map { it.toMap() },
             "storyBooks" to storyBooks.map { it.toMap() },
-            "storyBookParts" to storyBookParts.map { it.toMap() }
+            "storyBookParts" to storyBookParts.map { it.toMap() },
+            // حقول إضافية اختيارية: قارئ v4 الأقدم يتجاهلها ولا ينكسر.
+            "episodes" to episodes.map { it.toMap() },
+            "characters" to characters.map { it.toMap() }
         ),
         BackupRules.MAX_FILE_BYTES
         )
@@ -209,6 +254,8 @@ data class BackupDocument(
             val messagesRaw = root.listField("messages")
             val storyBooksRaw = root.listField("storyBooks")
             val storyBookPartsRaw = root.listField("storyBookParts")
+            val episodesRaw = root.listField("episodes")
+            val charactersRaw = root.listField("characters")
             require(projectsRaw.size <= BackupRules.MAX_PROJECTS) { "Too many projects" }
             require(promptsRaw.size <= BackupRules.MAX_PROMPTS) { "Too many prompts" }
             require(promptVersionsRaw.size <= BackupRules.MAX_PROMPT_VERSIONS) { "Too many prompt versions" }
@@ -225,6 +272,16 @@ data class BackupDocument(
             require(messagesRaw.size <= BackupRules.MAX_MESSAGES) { "Too many messages" }
             require(storyBooksRaw.size <= BackupRules.MAX_BOOKS) { "Too many story books" }
             require(storyBookPartsRaw.size <= BackupRules.MAX_BOOK_PARTS) { "Too many story book parts" }
+            require(episodesRaw.size <= BackupRules.MAX_EPISODES) { "Too many episodes" }
+            require(charactersRaw.size <= BackupRules.MAX_CHARACTERS) { "Too many characters" }
+            val episodeIds = episodesRaw.map { (it as? Map<*, *>)?.get("id") as? String ?: "" }
+            require(episodeIds.all { it.isNotBlank() } && episodeIds.distinct().size == episodeIds.size) {
+                "Duplicate or invalid episode ids"
+            }
+            val characterIds = charactersRaw.map { (it as? Map<*, *>)?.get("id") as? String ?: "" }
+            require(characterIds.all { it.isNotBlank() } && characterIds.distinct().size == characterIds.size) {
+                "Duplicate or invalid character ids"
+            }
             val bookIds = storyBooksRaw.mapIndexed { i, item ->
                 (item as? Map<*, *>)?.get("id") as? String ?: ""
             }
@@ -261,6 +318,10 @@ data class BackupDocument(
                 },
                 storyBookParts = storyBookPartsRaw.mapIndexed { i, item ->
                     storyBookPart(item.objectField("storyBookParts", i))
+                },
+                episodes = episodesRaw.mapIndexed { i, item -> episode(item.objectField("episodes", i)) },
+                characters = charactersRaw.mapIndexed { i, item ->
+                    character(item.objectField("characters", i))
                 }
             )
         }
@@ -373,6 +434,30 @@ data class BackupDocument(
             )
         }
 
+        private fun episode(m: Map<String, Any?>): BackupEpisode {
+            val id = m.textField("id", 64)
+            require(id.isNotBlank()) { "Invalid episode id" }
+            return BackupEpisode(
+                id = id,
+                title = m.textField("title", BackupRules.MAX_NAME_CHARS),
+                boardJson = m.textField("boardJson", BackupRules.MAX_EPISODE_JSON_CHARS),
+                updatedAt = m.longField("updatedAt", 0L)
+            )
+        }
+
+        private fun character(m: Map<String, Any?>): BackupCharacter {
+            val id = m.textField("id", 64)
+            require(id.isNotBlank()) { "Invalid character id" }
+            return BackupCharacter(
+                id = id,
+                name = m.textField("name", BackupRules.MAX_NAME_CHARS),
+                identityPrompt = m.textField("identityPrompt", BackupRules.MAX_TEXT_CHARS),
+                wardrobe = m.textField("wardrobe", BackupRules.MAX_TEXT_CHARS),
+                negativeRules = m.textField("negativeRules", BackupRules.MAX_TEXT_CHARS),
+                updatedAt = m.longField("updatedAt", 0L)
+            )
+        }
+
         private fun storyBookPart(m: Map<String, Any?>): BackupStoryBookPart {
             val bookId = m.textField("bookId", 64)
             require(bookId.isNotBlank()) { "Invalid book part id" }
@@ -439,6 +524,15 @@ private fun BackupStoryBook.toMap(): Map<String, Any?> = linkedMapOf(
 
 private fun BackupStoryBookPart.toMap(): Map<String, Any?> = linkedMapOf(
     "bookId" to bookId, "partIndex" to partIndex, "content" to content
+)
+
+private fun BackupEpisode.toMap(): Map<String, Any?> = linkedMapOf(
+    "id" to id, "title" to title, "boardJson" to boardJson, "updatedAt" to updatedAt
+)
+
+private fun BackupCharacter.toMap(): Map<String, Any?> = linkedMapOf(
+    "id" to id, "name" to name, "identityPrompt" to identityPrompt,
+    "wardrobe" to wardrobe, "negativeRules" to negativeRules, "updatedAt" to updatedAt
 )
 
 private fun Any?.objectField(field: String, index: Int): Map<String, Any?> {

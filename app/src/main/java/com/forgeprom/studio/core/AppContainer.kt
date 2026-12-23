@@ -22,14 +22,17 @@ import com.forgeprom.studio.core.ai.ProviderConnectionStore
 import com.forgeprom.studio.core.ai.ProviderConnector
 import com.forgeprom.studio.core.ai.ProviderMetricsStore
 import com.forgeprom.studio.core.backup.BackupRepository
+import com.forgeprom.studio.core.cinematic.EpisodeBoardRepository
 import com.forgeprom.studio.core.data.ForgepromDatabase
 import com.forgeprom.studio.core.editor.DraftStore
 import com.forgeprom.studio.core.jobs.PendingSceneStore
 import com.forgeprom.studio.core.security.ApiKeyStore
+import com.forgeprom.studio.core.security.AppLockStore
 import com.forgeprom.studio.core.security.LocalAuthStore
 import com.forgeprom.studio.core.story.StoryBibleStore
 import com.forgeprom.studio.core.story.StoryBookRepository
 import com.forgeprom.studio.core.settings.CustomTemplateStore
+import com.forgeprom.studio.core.settings.LocalUsageCounters
 import com.forgeprom.studio.core.settings.SettingsStore
 import com.forgeprom.studio.domain.AnalysisDraft
 import com.forgeprom.studio.domain.CritiqueData
@@ -68,8 +71,11 @@ class AppContainer(context: Context) {
     val settings: SettingsStore = SettingsStore(context)
     val apiKeys: ApiKeyStore = ApiKeyStore(context)
     val providerConnections: ProviderConnectionStore = ProviderConnectionStore(context, apiKeys)
+    /** عدّادات استعمال محلية فقط؛ تُعرض في «بياناتي» ولا تُرسل أبدًا. */
+    val usageCounters: LocalUsageCounters by lazy { LocalUsageCounters(context) }
     val providerConnector: ProviderConnector = ProviderConnector(
-        cloudConsent = { settings.settings.first().cloudConsent }
+        cloudConsent = { settings.settings.first().cloudConsent },
+        usageCounters = usageCounters
     )
     val providerMetrics: ProviderMetricsStore by lazy { ProviderMetricsStore(context) }
     val dailyUsage: DailyUsageTracker by lazy { DailyUsageTracker(context) }
@@ -88,18 +94,20 @@ class AppContainer(context: Context) {
     val auth: LocalAuthStore = LocalAuthStore(context)
     val drafts: DraftStore by lazy { DraftStore(context) }
     val backups: BackupRepository by lazy { BackupRepository(db) }
+    val episodeBoards: EpisodeBoardRepository by lazy { EpisodeBoardRepository(db) }
+    val appLock: AppLockStore by lazy { AppLockStore(context) }
     val pendingScenes: PendingSceneStore by lazy { PendingSceneStore(context) }
     val storyBooks: StoryBookRepository by lazy { StoryBookRepository(db) }
-    val neuralEngine: LocalNeuralEngine by lazy { LocalNeuralEngine(context) }
+    val neuralEngine: LocalNeuralEngine by lazy { LocalNeuralEngine(context, usageCounters) }
     val engines: AiEngineManager by lazy {
         AiEngineManager(
             settingsStore = settings,
             apiKeyStore = apiKeys,
-            localEngine = LocalRulesEngine(),
+            localEngine = LocalRulesEngine(usageCounters),
             neuralEngine = neuralEngine,
-            geminiEngine = GeminiEngine(apiKeys),
-            openAiEngine = OpenAiCompatEngine(apiKeys, pendingScenes),
-            anthropicEngine = AnthropicEngine(apiKeys)
+            geminiEngine = GeminiEngine(apiKeys, usageCounters),
+            openAiEngine = OpenAiCompatEngine(apiKeys, pendingScenes, usageCounters),
+            anthropicEngine = AnthropicEngine(apiKeys, usageCounters)
         )
     }
     // Cloud capabilities are explicit local-first defaults. A provider can be

@@ -49,6 +49,7 @@ import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
 import com.forgeprom.studio.core.AppContainer
 import com.forgeprom.studio.core.security.LocalAuthStore
+import com.forgeprom.studio.ui.i18n.Text as LocalizedText
 import com.forgeprom.studio.ui.navigation.AppNavHost
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -57,6 +58,27 @@ import kotlinx.coroutines.withContext
 
 @Composable
 fun AuthRoot(container: AppContainer) {
+    // قفل PIN اختياري حقيقي: إن فعّله المستخدم لا تُفتح الشاشات ولا
+    // المحادثات قبل إدخاله في كل إقلاع. تسجيل الدخول الحسابي يبقى اختياريًا.
+    var lockState by remember { mutableStateOf<Boolean?>(null) }
+    var unlocked by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        lockState = withContext(Dispatchers.IO) {
+            runCatching { container.appLock.isEnabled() }.getOrDefault(false)
+        }
+    }
+    if (lockState == null) {
+        Surface(color = MaterialTheme.colorScheme.background) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator()
+            }
+        }
+        return
+    }
+    if (lockState == true && !unlocked) {
+        AppLockScreen(container = container, onUnlocked = { unlocked = true })
+        return
+    }
     // تسجيل الدخول اختياري بالكامل: يدخل المستخدم للتطبيق مباشرة،
     // وإذا سجّل دخوله تُحفظ جلسته محلياً فلا يُطلب منه الدخول مجدداً.
     var showOptionalAuth by remember { mutableStateOf(false) }
@@ -289,6 +311,88 @@ fun AuthScreen(
                     textAlign = TextAlign.Center
                 )
             }
+        }
+    }
+}
+
+
+/** شاشة فتح قفل PIN: تجزئة مملحة محليًا وانتظار متصاعد بعد الفشل. */
+@Composable
+fun AppLockScreen(container: AppContainer, onUnlocked: () -> Unit) {
+    var pin by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+    Surface(color = MaterialTheme.colorScheme.background) {
+        Column(
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Spacer(Modifier.height(48.dp))
+            Icon(Icons.Outlined.Lock, contentDescription = null, modifier = Modifier.size(48.dp))
+            LocalizedText("التطبيق مقفل", style = MaterialTheme.typography.headlineSmall)
+            LocalizedText(
+                "أدخل رقم PIN المحلي لفتح مشاريعك ومحادثاتك. لا يُرسل الرقم إلى أي جهة.",
+                style = MaterialTheme.typography.bodyMedium,
+                textAlign = TextAlign.Center
+            )
+            OutlinedTextField(
+                value = pin,
+                onValueChange = { pin = it.filter { ch -> ch.isDigit() }.take(8) },
+                label = { LocalizedText("رقم PIN") },
+                visualTransformation = PasswordVisualTransformation(),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth().widthIn(max = 420.dp)
+            )
+            error?.let {
+                LocalizedText(
+                    it,
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
+                )
+            }
+            PrimaryActionButton(
+                enabled = !busy && pin.length in 4..8,
+                modifier = Modifier.fillMaxWidth().widthIn(max = 420.dp),
+                onClick = {
+                    busy = true
+                    error = null
+                    val candidate = pin.toCharArray()
+                    pin = ""
+                    scope.launch {
+                        val wait = withContext(Dispatchers.IO) {
+                            container.appLock.lockoutRemainingSeconds()
+                        }
+                        if (wait > 0) {
+                            candidate.fill('\u0000')
+                            busy = false
+                            error = "محاولات فاشلة متكررة. انتظر $wait ثانية ثم أعد المحاولة."
+                            return@launch
+                        }
+                        val ok = withContext(Dispatchers.IO) { container.appLock.verify(candidate) }
+                        busy = false
+                        if (ok) {
+                            onUnlocked()
+                        } else {
+                            val remaining = withContext(Dispatchers.IO) {
+                                container.appLock.lockoutRemainingSeconds()
+                            }
+                            error = if (remaining > 0) {
+                                "رقم غير صحيح. انتظر $remaining ثانية قبل المحاولة التالية."
+                            } else {
+                                "رقم PIN غير صحيح."
+                            }
+                        }
+                    }
+                }
+            ) { LocalizedText("فتح القفل") }
+            LocalizedText(
+                "قفل واجهة محلي: يمنع فتح التطبيق، وليس تشفيرًا لقاعدة البيانات.",
+                style = MaterialTheme.typography.bodySmall,
+                textAlign = TextAlign.Center
+            )
         }
     }
 }

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { generate } from './provider.mjs';
+import { generate, minimizeProviderResponse } from './provider.mjs';
 
 test('generate posts sanitized messages to OpenAI-compatible endpoint', async () => {
   const originalFetch = global.fetch;
@@ -10,14 +10,24 @@ test('generate posts sanitized messages to OpenAI-compatible endpoint', async ()
       calls.push({ url, options });
       return {
         ok: true,
-        async json() { return { choices: [{ message: { content: 'hello' } }] }; }
+        async json() {
+          return {
+            id: 'chatcmpl-1', model: 'gpt-test', system_fingerprint: 'fp_secret',
+            choices: [{ message: { role: 'assistant', content: 'hello' }, finish_reason: 'stop', logprobs: { x: 1 } }],
+            usage: { prompt_tokens: 3, completion_tokens: 1, total_tokens: 4, internal: true }
+          };
+        }
       };
     };
     const response = await generate(
       [{ role: 'user', content: 'hi', extra: 'ignored' }],
       { OPENAI_API_KEY: 'sk-test', OPENAI_MODEL: 'gpt-test' }
     );
-    assert.deepEqual(response, { choices: [{ message: { content: 'hello' } }] });
+    assert.deepEqual(response, {
+      id: 'chatcmpl-1', model: 'gpt-test',
+      choices: [{ message: { role: 'assistant', content: 'hello' }, finish_reason: 'stop' }],
+      usage: { prompt_tokens: 3, completion_tokens: 1, total_tokens: 4 }
+    });
     assert.equal(calls.length, 1);
     assert.equal(calls[0].url, 'https://api.openai.com/v1/chat/completions');
     assert.equal(calls[0].options.method, 'POST');
@@ -55,4 +65,14 @@ test('bounded upstream JSON rejects oversized bodies', async () => {
   assert.deepEqual(await readBoundedJson(ok, 100), { a: 1 });
   const big = new Response(JSON.stringify({ a: 'x'.repeat(500) }), { headers: { 'Content-Type': 'application/json' } });
   await assert.rejects(() => readBoundedJson(big, 100), /too large/);
+});
+
+test('minimizeProviderResponse strips internal fields and bounds choices', () => {
+  const minimized = minimizeProviderResponse({
+    system_fingerprint: 'fp', object: 'chat.completion',
+    choices: Array.from({ length: 9 }, () => ({ message: { content: 'x' } }))
+  });
+  assert.equal(minimized.choices.length, 4);
+  assert.equal('system_fingerprint' in minimized, false);
+  assert.deepEqual(minimizeProviderResponse(null), { choices: [] });
 });

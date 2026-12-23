@@ -8,6 +8,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -15,6 +17,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import com.forgeprom.studio.ui.i18n.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -29,6 +32,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.forgeprom.studio.core.AppContainer
 import com.forgeprom.studio.core.ai.EngineStatus
+import com.forgeprom.studio.core.ai.ServiceState
+import com.forgeprom.studio.core.ai.NeuralModelCatalog
+import com.forgeprom.studio.core.ai.ServiceStatusBuilder
 import com.forgeprom.studio.core.settings.AppSettings
 import com.forgeprom.studio.ui.components.PhaseNote
 import com.forgeprom.studio.ui.components.SectionCard
@@ -69,8 +75,18 @@ fun ModelsScreen(container: AppContainer, onOpenProviders: () -> Unit = {}) {
             }
         }
     }
+    var declaredFingerprint by remember { mutableStateOf("") }
     val modelPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) changeModel("ثُبّت النموذج محليًا.") { container.neuralEngine.install(uri) }
+        if (uri != null) {
+            val declared = declaredFingerprint.trim().ifBlank { null }
+            changeModel(
+                if (declared == null) {
+                    "ثُبّت النموذج محليًا دون بصمة معلنة للتحقق؛ سُجلت بصمته الفعلية."
+                } else {
+                    "ثُبّت النموذج محليًا بعد مطابقة بصمة SHA-256 المعلنة."
+                }
+            ) { container.neuralEngine.install(uri, declared) }
+        }
     }
     val neuralReady = statuses.orEmpty().any { it.id == container.neuralEngine.id && it.isReady }
 
@@ -102,7 +118,10 @@ fun ModelsScreen(container: AppContainer, onOpenProviders: () -> Unit = {}) {
                 "الاتصالات المحفوظة: ${hubState.connections.size} (مفعّل: $enabledCount) · السياسة: ${hubState.routingPolicy.labelAr}",
                 style = MaterialTheme.typography.labelMedium
             )
-            OutlinedButton(onClick = onOpenProviders) {
+            OutlinedButton(
+                onClick = onOpenProviders,
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+            ) {
                 Text("إدارة مزوّدي الذكاء الاصطناعي")
             }
         }
@@ -111,28 +130,107 @@ fun ModelsScreen(container: AppContainer, onOpenProviders: () -> Unit = {}) {
 
         if (statusError) ScreenNotice("تعذّر قراءة حالة المحركات.", action = "إعادة المحاولة") { modelRevision++ }
         else if (statuses == null) ScreenNotice("جارٍ قراءة حالة المحركات…", loading = true)
-        statuses.orEmpty().forEach { st ->
-            Card(Modifier.padding(0.dp)) {
-                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    ActionGroup {
-                        Text(st.label, style = MaterialTheme.typography.titleSmall)
-                        StatusChip(label = if (st.isReady) "جاهز" else "غير جاهز", ready = st.isReady)
+        if (statuses != null) {
+            SectionCard("حالة الخدمات والمحركات") {
+                Text(
+                    "بطاقة لكل محرك واتصال من حالته الفعلية: متاحة، أو تحتاج إعدادًا، أو فشلت، مع السبب والإجراء التالي. المحركات السحابية لم تُختبر بمفاتيح حقيقية بعد.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                ServiceStatusBuilder.build(
+                    cloudConsent = settings.cloudConsent,
+                    engines = statuses.orEmpty(),
+                    connections = hubState.connections,
+                    hasConnectionKey = { container.apiKeys.hasConnectionKey(it) }
+                ).forEach { card ->
+                    Card(Modifier.fillMaxWidth()) {
+                        Column(
+                            Modifier.padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            ActionGroup {
+                                Text(card.name, style = MaterialTheme.typography.titleSmall)
+                                StatusChip(
+                                    label = card.state.labelAr,
+                                    ready = card.state == ServiceState.AVAILABLE
+                                )
+                            }
+                            Text(
+                                card.reasonAr,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (card.state == ServiceState.FAILED) {
+                                    MaterialTheme.colorScheme.error
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                }
+                            )
+                            ActionGroup {
+                                Text(
+                                    "الإجراء التالي:",
+                                    style = MaterialTheme.typography.labelMedium
+                                )
+                                Text(
+                                    card.nextActionAr,
+                                    style = MaterialTheme.typography.bodySmall
+                                )
+                            }
+                        }
                     }
-                    Text(
-                        st.statusLabel,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
                 }
             }
         }
 
         SectionCard("النموذج العصبي على الجهاز") {
             Text("استورد حزمة MediaPipe LLM بصيغة .task من مصدر موثوق (حتى 4 جيبيبايت). لا تُرفق حزمة مع التطبيق، ولا يُرسل النص إلى الشبكة عند استخدام النموذج المحلي.")
-            OutlinedButton(enabled = !modelBusy && container.neuralEngine.supportedDevice, onClick = {
+            NeuralModelCatalog.entries.forEach { entry ->
+                Text(
+                    "${entry.nameAr}: ${entry.sourceNoteAr}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Text(
+                "لا بصمة معلنة مضمنة في التطبيق لأي حزمة؛ الصق بصمة SHA-256 من مصدر النموذج وسيُرفض أي ملف لا يطابقها قبل التثبيت.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            OutlinedTextField(
+                value = declaredFingerprint,
+                onValueChange = { declaredFingerprint = it.filter { ch -> ch.isLetterOrDigit() }.take(64) },
+                label = { Text("بصمة SHA-256 المعلنة (اختيارية، ٦٤ خانة)") },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true
+            )
+            if (declaredFingerprint.isNotBlank() &&
+                !NeuralModelCatalog.isValidSha256(declaredFingerprint)
+            ) {
+                Text(
+                    "البصمة المدخلة ليست SHA-256 صالحة بعد.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error
+                )
+            }
+            val installedFingerprint = remember(modelRevision) {
+                container.neuralEngine.installedFingerprint()
+            }
+            if (installedFingerprint != null) {
+                Text(
+                    "بصمة الحزمة المثبّتة SHA-256: $installedFingerprint",
+                    style = MaterialTheme.typography.bodySmall
+                )
+            }
+            OutlinedButton(
+                enabled = !modelBusy && container.neuralEngine.supportedDevice &&
+                    (declaredFingerprint.isBlank() ||
+                        NeuralModelCatalog.isValidSha256(declaredFingerprint)),
+                modifier = Modifier.heightIn(min = 48.dp),
+                onClick = {
                 modelPicker.launch(arrayOf("*/*"))
             }) { Text(if (modelBusy) "جارٍ تجهيز النموذج…" else "استيراد نموذج محلي") }
-            if (neuralReady) OutlinedButton(enabled = !modelBusy, onClick = {
+            if (neuralReady) OutlinedButton(
+                enabled = !modelBusy,
+                modifier = Modifier.heightIn(min = 48.dp),
+                onClick = {
                 changeModel("حُذف النموذج من الجهاز.") { container.neuralEngine.remove() }
             }) { Text("إزالة النموذج") }
             if (modelMessage.isNotEmpty()) Text(modelMessage)

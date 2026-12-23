@@ -35,10 +35,38 @@ function upstreamRequest(messages, { OPENAI_API_KEY, OPENAI_MODEL } = process.en
   });
 }
 
+/**
+ * تصغير رد المزود (مرحلة 6، SEC-13): لا يصل العميل إلا ما يحتاجه —
+ * النص وسبب الإنهاء والاستهلاك — دون بصمات نظام أو حقول داخلية زائدة.
+ */
+export function minimizeProviderResponse(response) {
+  const choices = Array.isArray(response?.choices) ? response.choices : [];
+  return {
+    ...(typeof response?.id === 'string' ? { id: response.id } : {}),
+    ...(typeof response?.model === 'string' ? { model: response.model } : {}),
+    choices: choices.slice(0, 4).map(choice => ({
+      message: {
+        role: typeof choice?.message?.role === 'string' ? choice.message.role : 'assistant',
+        content: typeof choice?.message?.content === 'string' ? choice.message.content : ''
+      },
+      finish_reason: typeof choice?.finish_reason === 'string' ? choice.finish_reason : null
+    })),
+    ...(response?.usage && typeof response.usage === 'object'
+      ? {
+          usage: {
+            prompt_tokens: response.usage.prompt_tokens,
+            completion_tokens: response.usage.completion_tokens,
+            total_tokens: response.usage.total_tokens
+          }
+        }
+      : {})
+  };
+}
+
 export async function generate(messages, env = process.env) {
   const upstream = await upstreamRequest(messages, env, false);
   if (!upstream.ok) { await upstream.body?.cancel(); throw new Error('Upstream error'); }
-  return readBoundedJson(upstream);
+  return minimizeProviderResponse(await readBoundedJson(upstream));
 }
 
 /** Extract text deltas from an OpenAI-compatible SSE `data:` payload. */

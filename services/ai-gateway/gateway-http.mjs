@@ -177,8 +177,12 @@ export function createGateway({
         return job ? send(res, 200, job) : send(res, 404, { error: 'Not found' });
       } catch { return send(res, 503, { error: 'Job service unavailable' }); }
     }
-    const book = story && /^\/v1\/story\/([a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})(?:\/(chapters|search))?$/.exec(req.url);
-    const storyAction = book && ({ 'POST:chapters': 'index', 'POST:search': 'search', 'DELETE:': 'remove' })[`${req.method}:${book[2] ?? ''}`];
+    const book = story && /^\/v1\/story\/([a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})(?:\/(chapters|search|begin|commit|abort|status))?$/.exec(req.url);
+    const storyAction = book && ({
+      'POST:chapters': 'index', 'POST:search': 'search', 'DELETE:': 'remove',
+      'POST:begin': 'begin', 'POST:commit': 'commit', 'POST:abort': 'abort',
+      'GET:status': 'status'
+    })[`${req.method}:${book[2] ?? ''}`];
     const enqueue = jobs && req.url === '/v1/jobs';
     if (!storyAction && (req.method !== 'POST' || (!enqueue && req.url !== '/v1/chat/completions'))) return send(res, 404, { error: 'Not found' });
     if (active >= 4) return send(res, 429, { error: 'Gateway busy' }, { 'Retry-After': '2' });
@@ -190,6 +194,10 @@ export function createGateway({
       if (retryAfter) return send(res, 429, { error: 'Account limit reached' }, { 'Retry-After': String(retryAfter) });
       if (storyAction === 'remove') {
         try { await story.remove(account.key, book[1]); return send(res, 200, { deleted: true }); }
+        catch { return send(res, 503, { error: 'Story index unavailable' }); }
+      }
+      if (storyAction === 'status') {
+        try { return send(res, 200, await story.status(account.key, book[1])); }
         catch { return send(res, 503, { error: 'Story index unavailable' }); }
       }
       let length = 0;
@@ -207,14 +215,38 @@ export function createGateway({
       catch { return send(res, 400, { error: 'Invalid JSON' }); }
       if (storyAction) {
         try {
+          if (storyAction === 'begin') {
+            const totalChapters = body?.totalChapters;
+            if (!Number.isInteger(totalChapters) || totalChapters < 1 || totalChapters > 1000) {
+              return send(res, 400, { error: 'Expected totalChapters 1–1000' });
+            }
+            return send(res, 200, await story.begin(account.key, book[1], totalChapters));
+          }
+          if (storyAction === 'commit' || storyAction === 'abort') {
+            const generation = body?.generation;
+            if (!Number.isInteger(generation) || generation < 1) {
+              return send(res, 400, { error: 'Expected a staging generation' });
+            }
+            if (storyAction === 'abort') {
+              return send(res, 200, await story.abort(account.key, book[1], generation));
+            }
+            const totalChapters = body?.totalChapters;
+            if (totalChapters !== undefined &&
+                (!Number.isInteger(totalChapters) || totalChapters < 1 || totalChapters > 1000)) {
+              return send(res, 400, { error: 'Expected totalChapters 1–1000' });
+            }
+            return send(res, 200, await story.commit(account.key, book[1], generation, totalChapters));
+          }
           if (storyAction === 'index') {
             const chapter = body?.chapter;
+            const generation = body?.generation;
             const chunks = typeof body?.text === 'string' ? storyModule.splitChapter(body.text) : [];
-            if (!Number.isInteger(chapter) || chapter < 1 || chapter > 1000 || !chunks.length) {
+            if (!Number.isInteger(chapter) || chapter < 1 || chapter > 1000 || !chunks.length ||
+                (generation !== undefined && (!Number.isInteger(generation) || generation < 1))) {
               return send(res, 400, { error: 'Expected chapter 1–1000 and text up to 12000 characters' });
             }
-            await story.index(account.key, book[1], chapter, chunks);
-            return send(res, 200, { chunks: chunks.length });
+            const result = await story.index(account.key, book[1], chapter, chunks, generation ?? null);
+            return send(res, 200, { chunks: chunks.length, generation: result?.generation ?? generation ?? 0 });
           }
           const query = typeof body?.query === 'string' ? body.query.trim() : '';
           if (!query || query.length > 2000) return send(res, 400, { error: 'Expected query up to 2000 UTF-16 units' });
