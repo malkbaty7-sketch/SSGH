@@ -989,4 +989,8 @@
     <string name="ui947">"Save a copy of your boards and projects"</string>
     <string name="ui948">"Discuss the project with its saved memory and context"</string>
     <string name="ui949">"Start a new prompt with the local engine"</string>
+    <string name="ui950">"Local package check"</string>
+    <string name="ui951">"Package is export-ready: no errors or warnings."</string>
+    <string name="ui952">"Rebalance durations to target"</string>
+    <string name="ui953">"More notes: "</string>
 </resources>
