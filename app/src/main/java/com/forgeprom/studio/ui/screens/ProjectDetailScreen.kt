@@ -46,6 +46,9 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import kotlinx.coroutines.launch
+import androidx.compose.material.icons.outlined.Forum
+import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.Backup
 
 /**
  * R2 — تفاصيل المشروع: الموجهات (فتح في المحرر) والتحليلات والتصدير.
