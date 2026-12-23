@@ -46,6 +46,9 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import kotlinx.coroutines.launch
+import androidx.compose.material.icons.outlined.Forum
+import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.Backup
 
 /**
  * R2 — تفاصيل المشروع: الموجهات (فتح في المحرر) والتحليلات والتصدير.
@@ -55,7 +58,9 @@ fun ProjectDetailScreen(
     container: AppContainer,
     projectId: Long,
     onOpenEditor: (Long) -> Unit,
-    onOpenConversations: (Long) -> Unit
+    onOpenConversations: (Long) -> Unit,
+    onCreatePrompt: () -> Unit = {},
+    onOpenBackup: () -> Unit = {}
 ) {
     var attempt by remember(projectId) { mutableStateOf(0) }
     val record by produceState<Result<com.forgeprom.studio.core.data.ProjectEntity?>?>(null, container, projectId, attempt) {
@@ -121,9 +126,24 @@ fun ProjectDetailScreen(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                OutlinedButton(onClick = { onOpenConversations(projectId) }, modifier = Modifier.fillMaxWidth()) {
-                    Text("محادثات المشروع")
-                }
+                com.forgeprom.studio.ui.components.NavShortcut(
+                    androidx.compose.material.icons.Icons.Outlined.Forum,
+                    "محادثات المشروع",
+                    "ناقش المشروع بذاكرته وسياقه المحفوظ",
+                    { onOpenConversations(projectId) }
+                )
+                com.forgeprom.studio.ui.components.NavShortcut(
+                    androidx.compose.material.icons.Icons.Outlined.AutoAwesome,
+                    "إنشاء موجه جديد",
+                    "ابدأ موجهًا جديدًا بالمحرك المحلي",
+                    onCreatePrompt
+                )
+                com.forgeprom.studio.ui.components.NavShortcut(
+                    androidx.compose.material.icons.Icons.Outlined.Backup,
+                    "النسخ الاحتياطي",
+                    "احفظ نسخة من مشاريعك أو استعدها",
+                    onOpenBackup
+                )
                 OutlinedButton(onClick = { memoryText = project.description; memoryError = null; editMemory = true }, modifier = Modifier.fillMaxWidth()) {
                     Text("تعديل ذاكرة المشروع")
                 }

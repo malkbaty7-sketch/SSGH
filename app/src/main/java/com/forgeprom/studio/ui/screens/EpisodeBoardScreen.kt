@@ -14,6 +14,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Movie
+import androidx.compose.material.icons.outlined.Videocam
 import androidx.compose.material3.Card
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
@@ -53,6 +54,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.UUID
+import androidx.compose.material.icons.outlined.Backup
 
 /**
  * لوحة لقطات حلقة SH01..SH20 بمجموع مستهدف 200 ثانية: لكل لقطة
@@ -60,7 +62,12 @@ import java.util.UUID
  * تصدير/استيراد حزمة حلقة Markdown+JSON ونسخ لقطة مستقل. محلي بالكامل.
  */
 @Composable
-fun EpisodeBoardScreen(container: AppContainer) {
+fun EpisodeBoardScreen(
+    container: AppContainer,
+    onOpenPrompt: () -> Unit = {},
+    onOpenStudio: () -> Unit = {},
+    onOpenBackup: () -> Unit = {}
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -127,6 +134,18 @@ fun EpisodeBoardScreen(container: AppContainer) {
             "لوحة لقطات الحلقة",
             subtitle = "SH01..SH20 بمجموع مستهدف 200 ثانية، جاهزة للتنفيذ الخارجي.",
             icon = Icons.Outlined.Movie
+        )
+        com.forgeprom.studio.ui.components.NavShortcut(
+            androidx.compose.material.icons.Icons.Outlined.Videocam,
+            "صانع البرومبتات السينمائي",
+            "اصنع برومبت صورة وحركة لكل لقطة",
+            onOpenPrompt
+        )
+        com.forgeprom.studio.ui.components.NavShortcut(
+            androidx.compose.material.icons.Icons.Outlined.Backup,
+            "النسخ الاحتياطي",
+            "احفظ نسخة من لوحاتك ومشاريعك",
+            onOpenBackup
         )
 
         SectionCard("حلقات محفوظة") {

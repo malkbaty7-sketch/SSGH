@@ -10,6 +10,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.Movie
+import androidx.compose.material.icons.outlined.ViewTimeline
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -58,7 +60,11 @@ import java.util.UUID
  * سلبي+مراجعة عربية. صفر شبكة في هذا المسار؛ لا ترجمة آلية للجمل الحرة.
  */
 @Composable
-fun CinematicPromptScreen(container: AppContainer) {
+fun CinematicPromptScreen(
+    container: AppContainer,
+    onOpenBoard: () -> Unit = {},
+    onOpenStudio: () -> Unit = {}
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val characters by container.episodeBoards.characters()
@@ -106,6 +112,18 @@ fun CinematicPromptScreen(container: AppContainer) {
             "صانع البرومبتات السينمائي",
             subtitle = "محلي بالكامل دون إنترنت: صورة وحركة وسلبي ومراجعة عربية.",
             icon = Icons.Outlined.AutoAwesome
+        )
+        com.forgeprom.studio.ui.components.NavShortcut(
+            androidx.compose.material.icons.Icons.Outlined.ViewTimeline,
+            "لوحة لقطات الحلقة",
+            "رتّب لقطاتك SH01..SH20 وصدّر حزمة الحلقة",
+            onOpenBoard
+        )
+        com.forgeprom.studio.ui.components.NavShortcut(
+            androidx.compose.material.icons.Icons.Outlined.Movie,
+            "استوديو الإنتاج السينمائي",
+            "مشاهد وقصة وإنتاج متكامل",
+            onOpenStudio
         )
 
         SectionCard("قوالب تاريخية جاهزة") {

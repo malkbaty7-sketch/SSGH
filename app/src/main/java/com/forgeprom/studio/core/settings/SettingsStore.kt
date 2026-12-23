@@ -21,7 +21,8 @@ data class AppSettings(
     val cloudConsent: Boolean = false,
     val engineGeneral: String = "local.rules",
     val engineCode: String = "local.rules",
-    val engineAnalysis: String = "local.rules"
+    val engineAnalysis: String = "local.rules",
+    val guideSeen: Boolean = false
 )
 
 private val Context.dataStore by preferencesDataStore(name = "forgeprom_settings")
@@ -39,6 +40,7 @@ class SettingsStore(private val context: Context) {
         val ENG_GENERAL = stringPreferencesKey("engine_general")
         val ENG_CODE = stringPreferencesKey("engine_code")
         val ENG_ANALYSIS = stringPreferencesKey("engine_analysis")
+        val GUIDE_SEEN = booleanPreferencesKey("guide_seen")
     }
 
     val settings: Flow<AppSettings> = context.dataStore.data.map { p ->
@@ -50,7 +52,8 @@ class SettingsStore(private val context: Context) {
             cloudConsent = p[Keys.CONSENT] ?: false,
             engineGeneral = p[Keys.ENG_GENERAL] ?: "local.rules",
             engineCode = p[Keys.ENG_CODE] ?: "local.rules",
-            engineAnalysis = p[Keys.ENG_ANALYSIS] ?: "local.rules"
+            engineAnalysis = p[Keys.ENG_ANALYSIS] ?: "local.rules",
+            guideSeen = p[Keys.GUIDE_SEEN] ?: false
         )
     }
 
@@ -65,6 +68,10 @@ class SettingsStore(private val context: Context) {
     /** موافقة السحابة — مرفوضة افتراضياً ولا تُمنح إلا صراحةً */
     suspend fun setCloudConsent(granted: Boolean) {
         context.dataStore.edit { it[Keys.CONSENT] = granted }
+    }
+
+    suspend fun setGuideSeen(seen: Boolean) {
+        context.dataStore.edit { it[Keys.GUIDE_SEEN] = seen }
     }
 
     /** المحرك الافتراضي لمهمة: general | code | analysis */
