@@ -16,12 +16,17 @@ data class ProjectSearchHit(
     val kind: ProjectSearchKind,
     val title: String,
     val snippet: String,
-    val targetId: Long
+    val targetId: Long,
+    /** درجة ترتيب ArabicSearch.score — الأعلى أولًا (تعميق 2). */
+    val score: Int = 0
 )
 
 /**
  * Unified Arabic-aware search across all artifacts of a project:
  * prompts, analyses, editor files, and conversation messages.
+ *
+ * تعميق 2: ترتيب بالدرجة (عنوان/عبارة/بادئة)، فلتر أنواع اختياري،
+ * ومقتطف حول موضع التطابق بدل بداية النص.
  */
 object ProjectUnifiedSearch {
 
@@ -31,75 +36,66 @@ object ProjectUnifiedSearch {
         analyses: List<AnalysisEntity>,
         files: List<EditorFileEntity>,
         messages: List<ProjectMessageContext>,
-        limit: Int = 30
+        limit: Int = 30,
+        kinds: Set<ProjectSearchKind>? = null
     ): List<ProjectSearchHit> {
         val trimmed = query.trim()
-        if (trimmed.isEmpty()) return emptyList()
-
+        if (trimmed.isEmpty() || limit <= 0) return emptyList()
+        fun wanted(kind: ProjectSearchKind) = kinds == null || kind in kinds
         val hits = mutableListOf<ProjectSearchHit>()
 
-        prompts.forEach { p ->
-            if (ArabicSearch.matches(p.title, trimmed) ||
-                ArabicSearch.matches(p.content, trimmed) ||
-                ArabicSearch.matches(p.goal, trimmed)
-            ) {
-                hits.add(
-                    ProjectSearchHit(
-                        kind = ProjectSearchKind.PROMPT,
-                        title = p.title,
-                        snippet = p.content.take(140),
-                        targetId = p.id
+        if (wanted(ProjectSearchKind.PROMPT)) {
+            for (p in prompts) {
+                val score = ArabicSearch.score(p.title, p.content + " " + p.goal, trimmed)
+                if (score > 0) {
+                    hits += ProjectSearchHit(
+                        ProjectSearchKind.PROMPT, p.title,
+                        ArabicSearch.snippet(p.content, trimmed), p.id, score
                     )
-                )
+                }
+            }
+        }
+        if (wanted(ProjectSearchKind.ANALYSIS)) {
+            for (a in analyses) {
+                val score = ArabicSearch.score(a.intent, a.summary + " " + a.requirementsJson, trimmed)
+                if (score > 0) {
+                    hits += ProjectSearchHit(
+                        ProjectSearchKind.ANALYSIS, a.intent.ifBlank { "تحليل فكرة" },
+                        ArabicSearch.snippet(a.summary, trimmed), a.id, score
+                    )
+                }
+            }
+        }
+        if (wanted(ProjectSearchKind.FILE)) {
+            for (f in files) {
+                val score = ArabicSearch.score(f.fileName, f.content, trimmed)
+                if (score > 0) {
+                    hits += ProjectSearchHit(
+                        ProjectSearchKind.FILE, f.fileName,
+                        ArabicSearch.snippet(f.content, trimmed), f.id, score
+                    )
+                }
+            }
+        }
+        if (wanted(ProjectSearchKind.MESSAGE)) {
+            for (m in messages) {
+                val score = ArabicSearch.score(m.conversationTitle, m.content, trimmed)
+                if (score > 0) {
+                    hits += ProjectSearchHit(
+                        ProjectSearchKind.MESSAGE, m.conversationTitle,
+                        ArabicSearch.snippet(m.content, trimmed), m.conversationId, score
+                    )
+                }
             }
         }
 
-        analyses.forEach { a ->
-            if (ArabicSearch.matches(a.summary, trimmed) ||
-                ArabicSearch.matches(a.intent, trimmed) ||
-                ArabicSearch.matches(a.requirementsJson, trimmed)
-            ) {
-                hits.add(
-                    ProjectSearchHit(
-                        kind = ProjectSearchKind.ANALYSIS,
-                        title = a.intent.ifBlank { "تحليل فكرة" },
-                        snippet = a.summary.take(140),
-                        targetId = a.id
-                    )
-                )
-            }
-        }
-
-        files.forEach { f ->
-            if (ArabicSearch.matches(f.fileName, trimmed) ||
-                ArabicSearch.matches(f.content, trimmed)
-            ) {
-                hits.add(
-                    ProjectSearchHit(
-                        kind = ProjectSearchKind.FILE,
-                        title = f.fileName,
-                        snippet = f.content.take(140),
-                        targetId = f.id
-                    )
-                )
-            }
-        }
-
-        messages.forEach { m ->
-            if (ArabicSearch.matches(m.content, trimmed) ||
-                ArabicSearch.matches(m.conversationTitle, trimmed)
-            ) {
-                hits.add(
-                    ProjectSearchHit(
-                        kind = ProjectSearchKind.MESSAGE,
-                        title = m.conversationTitle,
-                        snippet = m.content.take(140),
-                        targetId = m.conversationId
-                    )
-                )
-            }
-        }
-
-        return hits.take(limit)
+        // ترتيب ثابت: الدرجة تنازليًا، وعند التعادل ترتيب الإدخال الأصلي.
+        return hits.withIndex()
+            .sortedWith(
+                compareByDescending<IndexedValue<ProjectSearchHit>> { it.value.score }
+                    .thenBy { it.index }
+            )
+            .take(limit)
+            .map { it.value }
     }
 }

@@ -49,6 +49,7 @@ import com.forgeprom.studio.ui.components.SectionCard
 import com.forgeprom.studio.ui.components.StatusChip
 import com.forgeprom.studio.ui.components.showAppNotice
 import com.forgeprom.studio.ui.i18n.Text
+import com.forgeprom.studio.ui.i18n.translate
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -225,6 +226,44 @@ fun EpisodeBoardScreen(
                             ready = false
                         )
                     }
+                }
+                // فحص حزمة محلي (تعميق 2): أخطاء/تحذيرات قبل التصدير.
+                val validation = com.forgeprom.studio.domain.EpisodeValidator
+                    .validate(current, characters)
+                Text("فحص الحزمة محليًا", style = MaterialTheme.typography.titleSmall)
+                if (validation.issues.isEmpty()) {
+                    Text(
+                        "الحزمة جاهزة للتصدير: لا أخطاء ولا تحذيرات.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                } else {
+                    validation.issues.take(6).forEach { issue ->
+                        Text(
+                            "• " + issue.messageAr,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    if (validation.issues.size > 6) {
+                        Text(
+                            translate("وملاحظات أخرى: ") + (validation.issues.size - 6),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+                if (!current.isExactTarget) {
+                    OutlinedButton(
+                        enabled = !busy,
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                        onClick = {
+                            val rebalanced = com.forgeprom.studio.domain.EpisodeValidator
+                                .rebalanceDurations(current)
+                            board = rebalanced
+                            save(rebalanced)
+                        }
+                    ) { Text("إعادة توازن المدد إلى المستهدف") }
                 }
                 Text("نسبة العرض", style = MaterialTheme.typography.titleSmall)
                 ActionGroup {
