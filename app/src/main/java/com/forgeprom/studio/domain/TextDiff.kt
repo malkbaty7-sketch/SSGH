@@ -59,4 +59,28 @@ object TextDiff {
         while (j < m) result.add(DiffLine(DiffLineKind.ADDED, newLines[j++]))
         return result
     }
+
+    /** ملخص عددي للفرق (تعميق 2): أسطر مضافة/محذوفة/ثابتة وتشابه 0..1. */
+    data class DiffStats(
+        val added: Int,
+        val removed: Int,
+        val unchanged: Int,
+        val similarity: Double
+    ) {
+        val isIdentical: Boolean get() = added == 0 && removed == 0
+        fun labelAr(): String =
+            if (isIdentical) "لا فرق بين النسختين."
+            else "أُضيف $added سطرًا وحُذف $removed وبقي $unchanged ثابتًا " +
+                "(تشابه ${(similarity * 100).toInt()}٪)."
+    }
+
+    fun stats(oldText: String, newText: String): DiffStats {
+        val lines = diffLines(oldText, newText)
+        val added = lines.count { it.kind == DiffLineKind.ADDED }
+        val removed = lines.count { it.kind == DiffLineKind.REMOVED }
+        val unchanged = lines.count { it.kind == DiffLineKind.UNCHANGED }
+        val total = added + removed + unchanged
+        val similarity = if (total == 0) 1.0 else unchanged.toDouble() / total
+        return DiffStats(added, removed, unchanged, similarity)
+    }
 }

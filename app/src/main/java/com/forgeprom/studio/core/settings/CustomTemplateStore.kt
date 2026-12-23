@@ -27,14 +27,19 @@ class CustomTemplateStore internal constructor(private val prefs: SharedPreferen
     companion object {
         private const val KEY_TEMPLATES = "templates_json"
 
-        /** Replaces {{key}} placeholders in [body] with values from [variables]. */
-        fun render(body: String, variables: Map<String, String>): String {
-            var out = body
-            variables.forEach { (k, v) ->
-                out = out.replace("{{$k}}", v)
-            }
-            return out
-        }
+        /**
+         * Replaces {{key}} placeholders via TemplateEngine (تعميق 2):
+         * يدعم مسافات داخل الأقواس، ويبقي المتغير بلا قيمة ظاهرًا
+         * ليملأه المستخدم بدل محوه بصمت، ولا يصيّر القيم كقوالب متداخلة.
+         */
+        fun render(body: String, variables: Map<String, String>): String =
+            com.forgeprom.studio.domain.TemplateEngine.render(body, variables).text
+
+        /** مشكلات تحقق القالب قبل الحفظ (فارغ/طويل/أقواس غير مكتملة). */
+        fun validate(template: CustomPromptTemplate): List<String> =
+            com.forgeprom.studio.domain.TemplateEngine
+                .validate(template.title, template.body)
+                .map { it.messageAr }
     }
 
     private val _templates = MutableStateFlow(loadAll())
