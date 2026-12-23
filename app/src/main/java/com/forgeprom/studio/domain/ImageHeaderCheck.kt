@@ -89,7 +89,7 @@ object ImageHeaderCheck {
 
     private fun jpegDimensions(bytes: ByteArray): Pair<Int?, Int?> {
         var i = 2
-        while (i + 9 < bytes.size) {
+        while (i + 9 <= bytes.size) {
             if (bytes[i] != 0xFF.toByte()) return null to null
             val marker = bytes[i + 1].toInt() and 0xFF
             // SOF0/SOF1/SOF2 تحمل الأبعاد: طول(2) دقة(1) ارتفاع(2) عرض(2)
