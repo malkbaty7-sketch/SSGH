@@ -969,4 +969,24 @@
     <string name="ui927">"The English description comes only from the template/glossary and your editing; no machine translation of free sentences. "</string>
     <string name="ui928">"Review the prompts before pasting them into the external generation app."</string>
     <string name="ui929">"Cinematic prompt"</string>
+    <string name="ui930">"Arrange your SH01..SH20 shots and export the episode pack"</string>
+    <string name="ui931">"Scenes, story and integrated production"</string>
+    <string name="ui932">"Local historical templates: image, motion and negative"</string>
+    <string name="ui933">"SH01..SH20 targeting 200 seconds in total"</string>
+    <string name="ui934">"Start in three steps"</string>
+    <string name="ui935">"1. Write your idea in Arabic in Create; the local engine analyzes it offline."</string>
+    <string name="ui936">"2. Review the analysis, then save the result as a project on your device."</string>
+    <string name="ui937">"3. For historical scenes, try the cinematic prompt maker and shot board. Cloud is only for large tasks, with your consent."</string>
+    <string name="ui938">"Start now"</string>
+    <string name="ui939">"Got it, hide the guide"</string>
+    <string name="ui940">"Search your saved prompts and open them in the editor"</string>
+    <string name="ui941">"Local book library"</string>
+    <string name="ui942">"Your books, indexing and search on your device"</string>
+    <string name="ui943">"Save a copy of your projects or restore it"</string>
+    <string name="ui944">"Create a prompt"</string>
+    <string name="ui945">"Feature registry and its honest status"</string>
+    <string name="ui946">"Make an image and motion prompt for each shot"</string>
+    <string name="ui947">"Save a copy of your boards and projects"</string>
+    <string name="ui948">"Discuss the project with its saved memory and context"</string>
+    <string name="ui949">"Start a new prompt with the local engine"</string>
 </resources>

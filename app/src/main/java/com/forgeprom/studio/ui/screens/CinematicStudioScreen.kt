@@ -66,7 +66,12 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 @Composable
-fun CinematicStudioScreen(container: AppContainer, viewModel: CinematicStudioViewModel) {
+fun CinematicStudioScreen(
+    container: AppContainer,
+    viewModel: CinematicStudioViewModel,
+    onOpenPrompt: () -> Unit = {},
+    onOpenBoard: () -> Unit = {}
+) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val selected = state.selected
     val clipboard = LocalClipboardManager.current
@@ -151,6 +156,18 @@ fun CinematicStudioScreen(container: AppContainer, viewModel: CinematicStudioVie
         Text(
             "حوّل فكرة أو رواية إلى حزمة مشروع قابلة للتحرير: عالم وشخصيات ومواقع وحلقات ومشاهد ولقطات وبرومبتات صورة/فيديو/إطار أول وصوت منفصل. لا ينشئ التطبيق ملفات فيديو أو صوراً أو صوتاً فعلياً.",
             style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        com.forgeprom.studio.ui.components.NavShortcut(
+            androidx.compose.material.icons.Icons.Outlined.Videocam,
+            "صانع البرومبتات السينمائي",
+            "قوالب تاريخية محلية: صورة وحركة وسلبي",
+            onOpenPrompt
+        )
+        com.forgeprom.studio.ui.components.NavShortcut(
+            androidx.compose.material.icons.Icons.Outlined.ViewTimeline,
+            "لوحة لقطات الحلقة",
+            "SH01..SH20 بمجموع مستهدف 200 ثانية",
+            onOpenBoard
         )
 
         }

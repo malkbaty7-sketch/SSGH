@@ -60,7 +60,12 @@ import java.util.UUID
  * تصدير/استيراد حزمة حلقة Markdown+JSON ونسخ لقطة مستقل. محلي بالكامل.
  */
 @Composable
-fun EpisodeBoardScreen(container: AppContainer) {
+fun EpisodeBoardScreen(
+    container: AppContainer,
+    onOpenPrompt: () -> Unit = {},
+    onOpenStudio: () -> Unit = {},
+    onOpenBackup: () -> Unit = {}
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -127,6 +132,18 @@ fun EpisodeBoardScreen(container: AppContainer) {
             "لوحة لقطات الحلقة",
             subtitle = "SH01..SH20 بمجموع مستهدف 200 ثانية، جاهزة للتنفيذ الخارجي.",
             icon = Icons.Outlined.Movie
+        )
+        com.forgeprom.studio.ui.components.NavShortcut(
+            androidx.compose.material.icons.Icons.Outlined.Videocam,
+            "صانع البرومبتات السينمائي",
+            "اصنع برومبت صورة وحركة لكل لقطة",
+            onOpenPrompt
+        )
+        com.forgeprom.studio.ui.components.NavShortcut(
+            androidx.compose.material.icons.Icons.Outlined.Backup,
+            "النسخ الاحتياطي",
+            "احفظ نسخة من لوحاتك ومشاريعك",
+            onOpenBackup
         )
 
         SectionCard("حلقات محفوظة") {

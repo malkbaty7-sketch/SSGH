@@ -10,6 +10,11 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.Backup
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Movie
+import androidx.compose.material.icons.outlined.Videocam
+import androidx.compose.material.icons.outlined.ViewTimeline
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.History
@@ -39,6 +44,7 @@ import com.forgeprom.studio.core.registry.FeatureRegistry
 import com.forgeprom.studio.ui.components.ActivityRow
 import com.forgeprom.studio.ui.components.EmptyState
 import com.forgeprom.studio.ui.components.ErrorState
+import com.forgeprom.studio.ui.components.NavShortcut
 import com.forgeprom.studio.ui.components.QuickActionCard
 import com.forgeprom.studio.ui.components.ScreenHeading
 import com.forgeprom.studio.ui.components.SectionCard
@@ -49,6 +55,7 @@ import com.forgeprom.studio.ui.components.WelcomeHeroCard
 import com.forgeprom.studio.ui.components.observeScreenData
 import com.forgeprom.studio.ui.i18n.Text
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -75,9 +82,14 @@ fun DashboardScreen(
     onStoryBooks: () -> Unit,
     onCinematicStudio: () -> Unit = {},
     onCinematicPrompt: () -> Unit = {},
-    onEpisodeBoard: () -> Unit = {}
+    onEpisodeBoard: () -> Unit = {},
+    onBackup: () -> Unit = {}
 ) {
     var retry by remember { mutableStateOf(0) }
+    val appSettings by container.settings.settings.collectAsStateWithLifecycle(
+        initialValue = com.forgeprom.studio.core.settings.AppSettings(guideSeen = true)
+    )
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
     val hubState by container.providerConnections.state.collectAsStateWithLifecycle()
     val metricsMap by container.providerMetrics.metrics.collectAsStateWithLifecycle()
     val source = remember(container) { container.db.activityDao().recent(10) }
@@ -131,6 +143,23 @@ fun DashboardScreen(
             onAction = onCreate
         )
 
+        if (!appSettings.guideSeen) {
+            SectionCard("ابدأ في ثلاث خطوات", icon = Icons.Outlined.AutoAwesome) {
+                Text("١. اكتب فكرتك بالعربية في «توليد» فيحلّلها المحرك المحلي دون إنترنت.", style = MaterialTheme.typography.bodyMedium)
+                Text("٢. راجع التحليل ثم احفظ النتيجة مشروعًا يبقى على جهازك.", style = MaterialTheme.typography.bodyMedium)
+                Text("٣. للمشاهد التاريخية جرّب صانع البرومبتات السينمائي ولوحة اللقطات. السحابة للمهمات الكبيرة فقط وبموافقتك.", style = MaterialTheme.typography.bodyMedium)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = onCreate) { Text("ابدأ الآن") }
+                    OutlinedButton(onClick = {
+                        scope.launch { container.settings.setGuideSeen(true) }
+                    }) {
+                        Icon(Icons.Outlined.Close, contentDescription = null)
+                        Text("فهمت، إخفاء الدليل", Modifier.padding(start = 6.dp))
+                    }
+                }
+            }
+        }
+
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             StatCard(Icons.Outlined.Folder, stats.projects.toString(), "مشاريع", Modifier.weight(1f))
             StatCard(Icons.Outlined.Description, stats.prompts.toString(), "موجّهات", Modifier.weight(1f))
@@ -158,26 +187,12 @@ fun DashboardScreen(
                 modifier = Modifier.weight(1f)
             )
         }
-        OutlinedButton(onClick = onPromptHistory, modifier = Modifier.fillMaxWidth()) {
-            Icon(Icons.Outlined.History, contentDescription = null)
-            Text("الموجهات السابقة المحفوظة", Modifier.padding(start = 8.dp))
-        }
-        OutlinedButton(onClick = onStoryBooks, modifier = Modifier.fillMaxWidth()) {
-            Icon(Icons.Outlined.MenuBook, contentDescription = null)
-            Text("مكتبة الكتب المحلية", Modifier.padding(start = 8.dp))
-        }
-        OutlinedButton(onClick = onCinematicStudio, modifier = Modifier.fillMaxWidth()) {
-            Icon(Icons.Outlined.AutoAwesome, contentDescription = null)
-            Text("استوديو الإنتاج السينمائي", Modifier.padding(start = 8.dp))
-        }
-        OutlinedButton(onClick = onCinematicPrompt, modifier = Modifier.fillMaxWidth()) {
-            Icon(Icons.Outlined.AutoAwesome, contentDescription = null)
-            Text("صانع البرومبتات السينمائي المحلي", Modifier.padding(start = 8.dp))
-        }
-        OutlinedButton(onClick = onEpisodeBoard, modifier = Modifier.fillMaxWidth()) {
-            Icon(Icons.Outlined.AutoAwesome, contentDescription = null)
-            Text("لوحة لقطات الحلقة SH01..SH20", Modifier.padding(start = 8.dp))
-        }
+        NavShortcut(Icons.Outlined.History, "الموجهات السابقة", "ابحث في موجهاتك المحفوظة وافتحها في المحرر", onPromptHistory)
+        NavShortcut(Icons.Outlined.MenuBook, "مكتبة الكتب المحلية", "كتبك وفهرستها وبحثها على جهازك", onStoryBooks)
+        NavShortcut(Icons.Outlined.Movie, "استوديو الإنتاج السينمائي", "مشاهد وقصة وإنتاج متكامل", onCinematicStudio)
+        NavShortcut(Icons.Outlined.Videocam, "صانع البرومبتات السينمائي", "قوالب تاريخية محلية: صورة وحركة وسلبي", onCinematicPrompt)
+        NavShortcut(Icons.Outlined.ViewTimeline, "لوحة لقطات الحلقة", "SH01..SH20 بمجموع مستهدف 200 ثانية", onEpisodeBoard)
+        NavShortcut(Icons.Outlined.Backup, "النسخ الاحتياطي", "احفظ نسخة من مشاريعك أو استعدها", onBackup)
 
         SectionCard("آخر النشاطات", icon = Icons.Outlined.History) {
             val current = load
@@ -187,7 +202,9 @@ fun DashboardScreen(
                 activities == null -> ErrorState("تعذّر تحميل النشاطات.", onRetry = { retry++ })
                 activities.isEmpty() -> EmptyState(
                     "لا نشاطات بعد — ابدأ بإنشاء موجه جديد.",
-                    icon = Icons.Outlined.Inbox
+                    icon = Icons.Outlined.Inbox,
+                    actionLabel = "إنشاء موجه",
+                    onAction = onCreate
                 )
                 else -> activities.forEach { a ->
                     ActivityRow(
@@ -215,10 +232,7 @@ fun DashboardScreen(
             }
         }
 
-        OutlinedButton(onClick = onAbout, modifier = Modifier.fillMaxWidth()) {
-            Icon(Icons.Outlined.Info, contentDescription = null)
-            Text("حول التطبيق وسجل الميزات", Modifier.padding(start = 8.dp))
-        }
+        NavShortcut(Icons.Outlined.Info, "حول التطبيق", "سجل الميزات وحالتها الصادقة", onAbout)
     }
 }
 

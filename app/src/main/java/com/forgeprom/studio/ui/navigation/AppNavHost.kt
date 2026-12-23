@@ -135,7 +135,7 @@ fun AppNavHost(container: AppContainer, onSignOut: () -> Unit = {}) {
             containerColor = MaterialTheme.colorScheme.surface,
             scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer
         )
-        val activeTab = tabs.firstOrNull { it.route == currentRoute }
+        val activeTab = tabs.firstOrNull { it.route == Destinations.parentTab(currentRoute) }
         Scaffold(
             topBar = {
                 if (detailTitle != null) {
@@ -174,7 +174,7 @@ fun AppNavHost(container: AppContainer, onSignOut: () -> Unit = {}) {
                     tonalElevation = 4.dp
                 ) {
                     tabs.forEach { tab ->
-                        val selected = currentRoute == tab.route
+                        val selected = Destinations.parentTab(currentRoute) == tab.route
                         NavigationBarItem(
                             selected = selected,
                             onClick = { select(tab.route) },
@@ -197,7 +197,7 @@ fun AppNavHost(container: AppContainer, onSignOut: () -> Unit = {}) {
             Row(Modifier.fillMaxSize().padding(padding)) {
                 if (wide) NavigationRail(containerColor = MaterialTheme.colorScheme.surfaceContainer) {
                     tabs.forEach { tab ->
-                        val selected = currentRoute == tab.route
+                        val selected = Destinations.parentTab(currentRoute) == tab.route
                         NavigationRailItem(
                             selected = selected,
                             onClick = { select(tab.route) },
@@ -223,7 +223,8 @@ fun AppNavHost(container: AppContainer, onSignOut: () -> Unit = {}) {
                                 onStoryBooks = { nav.navigate(Destinations.STORY_BOOKS) },
                                 onCinematicStudio = { nav.navigate(Destinations.CINEMATIC_STUDIO) },
                                 onCinematicPrompt = { nav.navigate(Destinations.CINEMATIC_PROMPT) },
-                                onEpisodeBoard = { nav.navigate(Destinations.EPISODE_BOARD) }
+                                onEpisodeBoard = { nav.navigate(Destinations.EPISODE_BOARD) },
+                                onBackup = { nav.navigate(Destinations.BACKUP) }
                             )
                         }
                         composable(Destinations.CREATE) {
@@ -267,13 +268,27 @@ fun AppNavHost(container: AppContainer, onSignOut: () -> Unit = {}) {
                             StoryBooksScreen(container = container, viewModel = storyBooksViewModel)
                         }
                         composable(Destinations.CINEMATIC_STUDIO) {
-                            CinematicStudioScreen(container = container, viewModel = cinematicStudioViewModel)
+CinematicStudioScreen(
+                                container = container,
+                                viewModel = cinematicStudioViewModel,
+                                onOpenPrompt = { nav.navigate(Destinations.CINEMATIC_PROMPT) },
+                                onOpenBoard = { nav.navigate(Destinations.EPISODE_BOARD) }
+                            )
                         }
                         composable(Destinations.CINEMATIC_PROMPT) {
-                            CinematicPromptScreen(container = container)
+CinematicPromptScreen(
+                                container = container,
+                                onOpenBoard = { nav.navigate(Destinations.EPISODE_BOARD) },
+                                onOpenStudio = { nav.navigate(Destinations.CINEMATIC_STUDIO) }
+                            )
                         }
                         composable(Destinations.EPISODE_BOARD) {
-                            EpisodeBoardScreen(container = container)
+EpisodeBoardScreen(
+                                container = container,
+                                onOpenPrompt = { nav.navigate(Destinations.CINEMATIC_PROMPT) },
+                                onOpenStudio = { nav.navigate(Destinations.CINEMATIC_STUDIO) },
+                                onOpenBackup = { nav.navigate(Destinations.BACKUP) }
+                            )
                         }
                         composable(Destinations.PROJECT_DETAIL) { entry ->
                             val id = entry.arguments?.getString("id")?.toLongOrNull() ?: 0L
@@ -281,7 +296,9 @@ fun AppNavHost(container: AppContainer, onSignOut: () -> Unit = {}) {
                                 container = container,
                                 projectId = id,
                                 onOpenEditor = { promptId -> nav.navigate(Destinations.editor(promptId)) },
-                                onOpenConversations = { projectId -> nav.navigate(Destinations.projectConversations(projectId)) }
+onOpenConversations = { projectId -> nav.navigate(Destinations.projectConversations(projectId)) },
+                                onCreatePrompt = { nav.navigate(Destinations.CREATE) },
+                                onOpenBackup = { nav.navigate(Destinations.BACKUP) }
                             )
                         }
                         composable(Destinations.PROJECT_CONVERSATIONS) { entry ->

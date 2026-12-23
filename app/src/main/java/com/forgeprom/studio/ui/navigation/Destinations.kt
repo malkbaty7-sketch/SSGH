@@ -34,4 +34,14 @@ object Destinations {
     fun editor(promptId: Long) = "editor/" + promptId
 
     val bottomTabs = listOf(DASHBOARD, CREATE, PROJECTS, MODELS, SETTINGS)
+
+    /** التبويب الأب لكل شاشة تفصيلية، حتى يبقى موضع المستخدم واضحًا في الشريط. */
+    fun parentTab(route: String?): String = when (route) {
+        CREATE, ANALYSIS, RESULT, IMAGE -> CREATE
+        PROJECTS, PROJECT_DETAIL, PROJECT_CONVERSATIONS, PROJECT_CHAT, EDITOR,
+        PROMPT_LIBRARY, CINEMATIC_PROMPT, EPISODE_BOARD, CINEMATIC_STUDIO, STORY_BOOKS -> PROJECTS
+        MODELS, PROVIDERS -> MODELS
+        SETTINGS, BACKUP, ABOUT -> SETTINGS
+        else -> DASHBOARD
+    }
 }
