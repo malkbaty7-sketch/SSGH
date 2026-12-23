@@ -137,7 +137,9 @@ class GenerationViewModel(private val container: AppContainer) : ViewModel() {
         container.session.draft = draft
         container.session.promptText = fixed
         container.session.report = fixedReport
-        container.session.critique = Critique.critique(draft, fixedReport)
+        container.session.critique = Critique.critique(
+            draft, fixedReport, container.session.sourceInstruction
+        )
         container.logActivity("generate", "توليد موجه — جودة " + fixedReport.score + "/100")
         _state.value = _state.value.copy(
             draft = draft,

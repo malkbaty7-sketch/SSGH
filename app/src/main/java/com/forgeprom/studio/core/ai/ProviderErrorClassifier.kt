@@ -54,6 +54,13 @@ enum class ProviderFailureKind(
         failoverEligible = false,
         health = ConnectionHealth.UNTESTED,
         defaultMessageAr = "موافقة السحابة غير ممنوحة — لا يُرسل أي محتوى دون موافقة صريحة."
+    ),
+    // تعميق 2: طلب أكبر من حد المزوّد/النموذج — تقصير السياق هو الإصلاح،
+    // لا تبديل المزوّد ولا إعادة الإرسال كما هو.
+    REQUEST_TOO_LARGE(
+        failoverEligible = false,
+        health = ConnectionHealth.PROTOCOL_ERROR,
+        defaultMessageAr = "الطلب أكبر من حد المزوّد أو النموذج. قصّر السياق أو قسّم الطلب ثم أعد يدويًا."
     )
 }
 
@@ -80,11 +87,15 @@ object ProviderErrorClassifier {
             401, 403 -> ProviderFailureKind.AUTH_INVALID
             402, 429 -> ProviderFailureKind.QUOTA_EXCEEDED
             404, 410 -> ProviderFailureKind.MODEL_UNAVAILABLE
+            408 -> ProviderFailureKind.TRANSIENT_NETWORK
+            413, 414, 431 -> ProviderFailureKind.REQUEST_TOO_LARGE
             301, 302, 303, 307, 308 -> ProviderFailureKind.PROTOCOL_INCOMPATIBLE
-            400, 422 -> when {
+            400, 409, 422 -> when {
                 containsSafetySignal(lower) -> ProviderFailureKind.SAFETY_BLOCKED
+                containsTooLargeSignal(lower) -> ProviderFailureKind.REQUEST_TOO_LARGE
                 containsQuotaSignal(lower) -> ProviderFailureKind.QUOTA_EXCEEDED
                 containsModelSignal(lower) -> ProviderFailureKind.MODEL_UNAVAILABLE
+                containsAuthSignal(lower) -> ProviderFailureKind.AUTH_INVALID
                 else -> ProviderFailureKind.PROTOCOL_INCOMPATIBLE
             }
             in 500..599 -> ProviderFailureKind.SERVICE_UNAVAILABLE
@@ -194,5 +205,13 @@ object ProviderErrorClassifier {
 
     private fun containsAuthSignal(text: String): Boolean =
         text.contains("unauthorized") || text.contains("invalid api key") ||
-            text.contains("invalid_api_key") || text.contains("forbidden")
+            text.contains("invalid_api_key") || text.contains("forbidden") ||
+            text.contains("authentication") || text.contains("api key not valid") ||
+            text.contains("permission denied") || text.contains("permission_denied")
+
+    private fun containsTooLargeSignal(text: String): Boolean =
+        text.contains("context_length") || text.contains("context length") ||
+            text.contains("too large") || text.contains("too long") ||
+            text.contains("max_tokens") && text.contains("exceed") ||
+            text.contains("payload too large") || text.contains("request too large")
 }

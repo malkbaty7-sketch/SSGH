@@ -989,4 +989,8 @@
     <string name="ui947">"احفظ نسخة من لوحاتك ومشاريعك"</string>
     <string name="ui948">"ناقش المشروع بذاكرته وسياقه المحفوظ"</string>
     <string name="ui949">"ابدأ موجهًا جديدًا بالمحرك المحلي"</string>
+    <string name="ui950">"فحص الحزمة محليًا"</string>
+    <string name="ui951">"الحزمة جاهزة للتصدير: لا أخطاء ولا تحذيرات."</string>
+    <string name="ui952">"إعادة توازن المدد إلى المستهدف"</string>
+    <string name="ui953">"وملاحظات أخرى: "</string>
 </resources>

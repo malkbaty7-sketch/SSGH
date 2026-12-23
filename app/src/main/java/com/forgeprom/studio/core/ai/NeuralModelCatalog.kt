@@ -38,9 +38,15 @@ object NeuralModelCatalog {
 
     private val hexPattern = Regex("^[0-9a-fA-F]{64}$")
 
-    fun isValidSha256(value: String): Boolean = hexPattern.matches(value.trim())
+    fun isValidSha256(value: String): Boolean = hexPattern.matches(normalizeSha256(value))
 
+    /**
+     * تطبيع بصمة ملصوقة (تعميق 2): يقبل بادئة sha256: ومسافات ونقطتين
+     * بين البايتات كما تنشرها بعض المصادر، ويعيد 64 حرفًا سداسيًا صغيرًا.
+     */
     fun normalizeSha256(value: String): String = value.trim().lowercase()
+        .removePrefix("sha256:")
+        .replace(Regex("[\\s:_-]"), "")
 
     /**
      * قرار القبول: بلا بصمة معلنة يُقبل مع إعلان غياب التحقق؛ مع بصمة
@@ -69,4 +75,26 @@ object NeuralModelCatalog {
     fun sha256Hex(bytes: ByteArray): String =
         MessageDigest.getInstance("SHA-256").digest(bytes)
             .joinToString("") { "%02x".format(it) }
+
+    /**
+     * سلامة ملف حزمة نموذج قبل الاستيراد (تعميق 2): امتداد .task وحجم
+     * معقول. لا يدّعي فحص محتوى الحزمة؛ البصمة هي فحص المحتوى الحقيقي.
+     */
+    fun modelFileProblems(fileName: String, sizeBytes: Long): List<String> {
+        val problems = mutableListOf<String>()
+        if (!fileName.lowercase().endsWith(".task")) {
+            problems += "حزمة النموذج يجب أن تكون ملف .task من MediaPipe."
+        }
+        if (sizeBytes <= 0) problems += "ملف النموذج فارغ."
+        if (sizeBytes in 1 until MIN_MODEL_BYTES) {
+            problems += "حجم الملف أصغر من أي نموذج حقيقي؛ غالبًا ملف خاطئ أو ناقص."
+        }
+        if (sizeBytes > MAX_MODEL_BYTES) {
+            problems += "حجم الملف يتجاوز سقف الاستيراد الآمن على الجهاز."
+        }
+        return problems
+    }
+
+    const val MIN_MODEL_BYTES: Long = 10L * 1024 * 1024
+    const val MAX_MODEL_BYTES: Long = 4L * 1024 * 1024 * 1024
 }

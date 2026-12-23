@@ -34,6 +34,7 @@ import com.forgeprom.studio.domain.ProjectTags
 import com.forgeprom.studio.ui.components.ActionGroup
 import com.forgeprom.studio.ui.components.ScreenNotice
 import com.forgeprom.studio.ui.i18n.Text as LocalizedText
+import com.forgeprom.studio.ui.i18n.translate
 
 /** Reusable project row extracted from the screen. */
 @Composable
@@ -86,13 +87,13 @@ fun ProjectRow(
                 if (onPin != null) IconButton(onClick = onPin, enabled = enabled) {
                     Icon(
                         Icons.Filled.Star,
-                        contentDescription = if (project.isPinned) "إلغاء التثبيت" else "تثبيت المشروع"
+                        contentDescription = translate(if (project.isPinned) "إلغاء التثبيت" else "تثبيت المشروع")
                     )
                 }
                 IconButton(onClick = onArchive, enabled = enabled) {
                     Icon(
                         Icons.Filled.Archive,
-                        contentDescription = if (project.isArchived) "استعادة المشروع" else "أرشفة المشروع"
+                        contentDescription = translate(if (project.isArchived) "استعادة المشروع" else "أرشفة المشروع")
                     )
                 }
                 IconButton(onClick = onDelete, enabled = enabled) {

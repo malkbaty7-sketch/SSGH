@@ -13,7 +13,11 @@ data class CritiqueData(
 
 object Critique {
 
-    fun critique(draft: AnalysisDraft, report: QualityReportData): CritiqueData {
+    fun critique(
+        draft: AnalysisDraft,
+        report: QualityReportData,
+        ideaText: String = ""
+    ): CritiqueData {
         val strengths = mutableListOf<String>()
         val weaknesses = mutableListOf<String>()
         val risks = mutableListOf<String>()
@@ -40,6 +44,24 @@ object Critique {
         if (draft.features.any { it.contains("تسجيل الدخول") }) risks.add("المصادقة تطلب حماية بيانات الاعتماد وتجزئة كلمات المرور")
         if (draft.intent == "تطبيق كامل" && draft.features.size < 3) risks.add("طلب تطبيق كامل بميزات قليلة جداً — قد يعني الوصف ناقصاً أو النية أضيق من الطلب")
         if (draft.intent == "ميزة لتطبيق موجود") risks.add("التعديل على تطبيق قائم يخاطر بكسر وظائف قائمة إن لم تُذكر قيود التوافق")
+
+        // فحص صحة محلي (تعميق 2): غموض/تناقض في نص الفكرة نفسه.
+        if (ideaText.isNotBlank()) {
+            val health = PromptHealth.analyze(ideaText, checkSections = false)
+            for (finding in health.findings) {
+                when (finding.kind) {
+                    HealthKind.CONTRADICTION -> {
+                        risks.add(finding.messageAr)
+                        suggestions.add(finding.fixAr)
+                    }
+                    HealthKind.AMBIGUITY, HealthKind.TOO_SHORT, HealthKind.TOO_LONG -> {
+                        weaknesses.add(finding.messageAr)
+                        suggestions.add(finding.fixAr)
+                    }
+                    HealthKind.MISSING_SECTION -> Unit
+                }
+            }
+        }
 
         if (suggestions.isEmpty()) suggestions.add("البرومبت متكامل — انسخه واستخدمه في منصة التوليد مباشرة")
 

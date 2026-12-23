@@ -204,32 +204,46 @@ data class BackupDocument(
             "Episode is too large"
         }
         require(characters.size <= BackupRules.MAX_CHARACTERS) { "Too many characters" }
-        val json = SimpleJson.stringifyLimited(
-        linkedMapOf<String, Any?>(
-            "format" to BackupRules.FORMAT,
-            "version" to BackupRules.VERSION,
-            "exportedAt" to exportedAt,
-            "projects" to projects.map { it.toMap() },
-            "prompts" to prompts.map { it.toMap() },
-            "promptVersions" to promptVersions.map { it.toMap() },
-            "analyses" to analyses.map { it.toMap() },
-            "editorFiles" to editorFiles.map { it.toMap() },
-            "imageAnalyses" to imageAnalyses.map { it.toMap() },
-            "conversations" to conversations.map { it.toMap() },
-            "messages" to messages.map { it.toMap() },
-            "storyBooks" to storyBooks.map { it.toMap() },
-            "storyBookParts" to storyBookParts.map { it.toMap() },
-            // حقول إضافية اختيارية: قارئ v4 الأقدم يتجاهلها ولا ينكسر.
-            "episodes" to episodes.map { it.toMap() },
-            "characters" to characters.map { it.toMap() }
-        ),
-        BackupRules.MAX_FILE_BYTES
-        )
+        // بصمة سلامة اختيارية (تعميق 2): تُحسب على الحمولة دون حقلها،
+        // والقارئ الأقدم يتجاهل الحقل فلا ينكسر، والعبث بأي محتوى يُرفض.
+        val payload = payloadMap()
+        val payloadJson = SimpleJson.stringifyLimited(payload, BackupRules.MAX_FILE_BYTES)
+        val withChecksum = LinkedHashMap(payload)
+        withChecksum["checksum"] = BackupIntegrity.sha256Hex(payloadJson)
+        val json = SimpleJson.stringifyLimited(withChecksum, BackupRules.MAX_FILE_BYTES)
         if (SimpleJson.utf8Length(json) > BackupRules.MAX_FILE_BYTES) {
             throw JsonSizeLimitException("Backup exceeds ${BackupRules.MAX_FILE_BYTES} UTF-8 bytes")
         }
         return json
     }
+
+    /** بصمة هذا المستند كما ستُكتب في الملف — للمعاينة والتحقق. */
+    fun checksum(): String =
+        BackupIntegrity.sha256Hex(
+            SimpleJson.stringifyLimited(payloadMap(), BackupRules.MAX_FILE_BYTES)
+        )
+
+    private fun payloadMap(): LinkedHashMap<String, Any?> = linkedMapOf(
+        "format" to BackupRules.FORMAT,
+        "version" to BackupRules.VERSION,
+        "exportedAt" to exportedAt,
+        "projects" to projects.map { it.toMap() },
+        "prompts" to prompts.map { it.toMap() },
+        "promptVersions" to promptVersions.map { it.toMap() },
+        "analyses" to analyses.map { it.toMap() },
+        "editorFiles" to editorFiles.map { it.toMap() },
+        // ثقة مقيدة 0..1 حتى تتطابق بصمة التصدير مع بصمة إعادة القراءة.
+        "imageAnalyses" to imageAnalyses.map {
+            it.copy(confidence = it.confidence.coerceIn(0f, 1f)).toMap()
+        },
+        "conversations" to conversations.map { it.toMap() },
+        "messages" to messages.map { it.toMap() },
+        "storyBooks" to storyBooks.map { it.toMap() },
+        "storyBookParts" to storyBookParts.map { it.toMap() },
+        // حقول إضافية اختيارية: قارئ v4 الأقدم يتجاهلها ولا ينكسر.
+        "episodes" to episodes.map { it.toMap() },
+        "characters" to characters.map { it.toMap() }
+    )
 
     companion object {
 
@@ -296,7 +310,7 @@ data class BackupDocument(
                 "Duplicate or invalid story book parts"
             }
 
-            return BackupDocument(
+            val document = BackupDocument(
                 exportedAt = root["exportedAt"] as? String ?: "",
                 sourceVersion = version.toInt(),
                 projects = projectsRaw.mapIndexed { i, item -> project(item.objectField("projects", i)) },
@@ -324,6 +338,15 @@ data class BackupDocument(
                     character(item.objectField("characters", i))
                 }
             )
+            // بصمة سلامة إن وُجدت (تعميق 2): عبث بأي محتوى بعد التصدير
+            // يُرفض صراحة؛ غيابها في ملفات v1–v4 القديمة يبقى مقبولًا.
+            val declaredChecksum = root["checksum"] as? String
+            if (declaredChecksum != null) {
+                require(
+                    BackupIntegrity.checksumMatches(declaredChecksum, document.checksum())
+                ) { "Backup checksum mismatch: file was modified after export" }
+            }
+            return document
         }
 
         private fun project(m: Map<String, Any?>): BackupProject {
