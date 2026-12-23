@@ -73,7 +73,9 @@ fun DashboardScreen(
     onAbout: () -> Unit,
     onPromptHistory: () -> Unit,
     onStoryBooks: () -> Unit,
-    onCinematicStudio: () -> Unit = {}
+    onCinematicStudio: () -> Unit = {},
+    onCinematicPrompt: () -> Unit = {},
+    onEpisodeBoard: () -> Unit = {}
 ) {
     var retry by remember { mutableStateOf(0) }
     val hubState by container.providerConnections.state.collectAsStateWithLifecycle()
@@ -167,6 +169,14 @@ fun DashboardScreen(
         OutlinedButton(onClick = onCinematicStudio, modifier = Modifier.fillMaxWidth()) {
             Icon(Icons.Outlined.AutoAwesome, contentDescription = null)
             Text("استوديو الإنتاج السينمائي", Modifier.padding(start = 8.dp))
+        }
+        OutlinedButton(onClick = onCinematicPrompt, modifier = Modifier.fillMaxWidth()) {
+            Icon(Icons.Outlined.AutoAwesome, contentDescription = null)
+            Text("صانع البرومبتات السينمائي المحلي", Modifier.padding(start = 8.dp))
+        }
+        OutlinedButton(onClick = onEpisodeBoard, modifier = Modifier.fillMaxWidth()) {
+            Icon(Icons.Outlined.AutoAwesome, contentDescription = null)
+            Text("لوحة لقطات الحلقة SH01..SH20", Modifier.padding(start = 8.dp))
         }
 
         SectionCard("آخر النشاطات", icon = Icons.Outlined.History) {

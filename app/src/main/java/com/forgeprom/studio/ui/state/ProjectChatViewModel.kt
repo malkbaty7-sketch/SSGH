@@ -9,6 +9,8 @@ import com.forgeprom.studio.core.ai.ContinuitySnapshot
 import com.forgeprom.studio.core.ai.ConversationTurn
 import com.forgeprom.studio.core.ai.GenerationRequest
 import com.forgeprom.studio.core.ai.OrchestratorResult
+import com.forgeprom.studio.core.ai.ContextItem
+import com.forgeprom.studio.core.ai.ContextItemOverride
 import com.forgeprom.studio.core.ai.ProjectContextBuilder
 import com.forgeprom.studio.core.common.UiState
 import com.forgeprom.studio.core.data.ProjectConversationEntity
@@ -48,6 +50,8 @@ class ProjectChatViewModel(private val container: AppContainer) : ViewModel() {
         val continuity: ContinuitySnapshot? = null,
         val contextPreview: String = "",
         val contextPreviewLoading: Boolean = false,
+        val contextItems: List<ContextItem> = emptyList(),
+        val contextOverrides: Map<String, ContextItemOverride> = emptyMap(),
         val actionFeedback: String? = null
     )
 
@@ -192,6 +196,26 @@ class ProjectChatViewModel(private val container: AppContainer) : ViewModel() {
         _state.value = _state.value.copy(actionFeedback = null)
     }
 
+    /** استبعاد/إدراج عنصر سياق واحد قبل الإرسال التالي. */
+    fun setContextItemIncluded(itemId: String, included: Boolean) {
+        val current = _state.value.contextOverrides[itemId] ?: ContextItemOverride()
+        _state.value = _state.value.copy(
+            contextOverrides = _state.value.contextOverrides + (itemId to current.copy(included = included))
+        )
+    }
+
+    /** تحرير نص عنصر سياق واحد؛ يبقى الأصل محفوظًا ولا يتغير إلا هذا الإرسال. */
+    fun editContextItem(itemId: String, text: String) {
+        val current = _state.value.contextOverrides[itemId] ?: ContextItemOverride()
+        _state.value = _state.value.copy(
+            contextOverrides = _state.value.contextOverrides + (itemId to current.copy(editedText = text))
+        )
+    }
+
+    fun resetContextOverrides() {
+        _state.value = _state.value.copy(contextOverrides = emptyMap())
+    }
+
     /** Builds a local-only preview of project memory and recent turns before the user sends. */
     fun prepareContextPreview(currentDraft: String) {
         val snapshot = _state.value
@@ -206,7 +230,13 @@ class ProjectChatViewModel(private val container: AppContainer) : ViewModel() {
                     )
                     val engine = container.engines.defaultForTask("general")
                     val compact = !providerHub && engine.id == "local.neural"
-                    val context = buildProjectContext(project, compact)
+                    val loadedItems = loadContextItems(project)
+                    _state.value = _state.value.copy(contextItems = loadedItems)
+                    val context = ProjectContextBuilder.render(
+                        loadedItems,
+                        _state.value.contextOverrides,
+                        if (compact) 1_200 else ProjectContextBuilder.MAX_CONTEXT_CHARS
+                    )
                     val messageRows = when (val current = _messages.value) {
                         is UiState.Content -> current.value
                         else -> emptyList()
@@ -596,18 +626,20 @@ class ProjectChatViewModel(private val container: AppContainer) : ViewModel() {
             lower.startsWith("http://10.0.2.2")
     }
 
-    private suspend fun buildProjectContext(project: ProjectEntity, compact: Boolean): String {
+    private suspend fun loadContextItems(project: ProjectEntity): List<ContextItem> {
         val prompts = container.db.promptDao().allForProject(project.id)
         val analyses = container.db.analysisDao().allForProject(project.id)
         val files = container.db.editorFileDao().allForProject(project.id)
         val images = container.db.imageAnalysisDao().allForProject(project.id)
         val others = container.db.projectMessageDao()
             .contextFromOtherConversations(project.id, conversationId, 12).asReversed()
-        return ProjectContextBuilder.build(
-            project, prompts, analyses, others,
-            editorFiles = files,
-            imageAnalyses = images,
-            maxChars = if (compact) 1_200 else ProjectContextBuilder.MAX_CONTEXT_CHARS
-        )
+        return ProjectContextBuilder.items(project, prompts, analyses, others, files, images)
     }
+
+    private suspend fun buildProjectContext(project: ProjectEntity, compact: Boolean): String =
+        ProjectContextBuilder.render(
+            loadContextItems(project),
+            _state.value.contextOverrides,
+            if (compact) 1_200 else ProjectContextBuilder.MAX_CONTEXT_CHARS
+        )
 }

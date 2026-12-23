@@ -17,6 +17,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import com.forgeprom.studio.ui.i18n.Text
 import androidx.compose.runtime.Composable
@@ -26,6 +27,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -36,6 +39,9 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.unit.dp
 import com.forgeprom.studio.core.AppContainer
 import com.forgeprom.studio.core.registry.FeatureRegistry
@@ -51,7 +57,9 @@ import com.forgeprom.studio.ui.components.StatusChip
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.Translate
@@ -59,6 +67,7 @@ import androidx.compose.material.icons.outlined.Code
 import androidx.compose.material.icons.outlined.Cloud
 import androidx.compose.material.icons.outlined.Key
 import androidx.compose.material.icons.outlined.Assessment
+import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Verified
 
 /**
@@ -153,7 +162,9 @@ fun SettingsScreen(
             }
         }
 
-        MyDataSection(container)
+        AppLockSection(container)
+
+        MyDataSection(container, settings.cloudConsent)
 
         SectionCard("تشخيص الميزات (سجل صادق)", icon = Icons.Outlined.Verified) {
             Text(
@@ -206,7 +217,7 @@ fun SettingsScreen(
  * وتُمسح يدويًا، وقالب بلاغ عطل بلا محتوى. صفر إرسال تلقائي.
  */
 @Composable
-private fun MyDataSection(container: AppContainer) {
+private fun MyDataSection(container: AppContainer, cloudConsent: Boolean) {
     val usage by container.usageCounters.usage.collectAsStateWithLifecycle()
     val clipboard = LocalClipboardManager.current
     val context = LocalContext.current
@@ -216,6 +227,59 @@ private fun MyDataSection(container: AppContainer) {
     SectionCard("بياناتي", icon = Icons.Outlined.Assessment) {
         Text(
             "عدّادات استعمال محلية فقط: مرات نجاح وفشل كل خدمة، محفوظة على جهازك ولا تُرسل تلقائيًا إلى أي جهة. صدّرها أو امسحها بنفسك متى شئت.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        val inventory by produceState<String?>(null, container) {
+            value = withContext(Dispatchers.IO) {
+                runCatching {
+                    val projects = container.db.projectDao().count()
+                    val prompts = container.db.promptDao().count()
+                    val books = container.db.storyBookDao().bookCount()
+                    val episodes = container.db.cinematicBoardDao().allEpisodesOnce().size
+                    val characters = container.db.cinematicBoardDao().allCharactersOnce().size
+                    val preview = runCatching {
+                        container.backups.previewExport(
+                            com.forgeprom.studio.core.backup.BackupScope.FULL
+                        )
+                    }.getOrNull()
+                    buildString {
+                        append("المخزون المحلي: $projects مشروع · $prompts موجّه · $books كتاب · ")
+                        append("$episodes لوحة حلقة · $characters بطاقة شخصية.")
+                        if (preview != null) {
+                            append("\nحجم نسخة كاملة الآن: ${preview.jsonBytes} بايت")
+                            append(if (preview.fitsLimit) " (ضمن حد التصدير)." else " (يتجاوز الحد؛ قسّم الكتب).")
+                        }
+                    }
+                }.getOrNull()
+            }
+        }
+        inventory?.let {
+            Text(it, style = MaterialTheme.typography.bodySmall)
+        }
+        Text(
+            if (cloudConsent) {
+                "موافقة السحابة مفعّلة: قد يغادر المحتوى جهازك إلى المزود الذي تختاره عند طلبك فقط."
+            } else {
+                "موافقة السحابة مرفوضة: لا يغادر أي محتوى جهازك إلى محركات سحابية."
+            },
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Text(
+            "ما يُخزن محليًا: المشاريع والموجّهات والمحادثات والكتب ولوحات الحلقات وبطاقات الشخصيات ومفاتيح API مشفرة وعدّادات الاستعمال. " +
+                "ما قد يُرسل بموافقتك فقط: نص الطلب والسياق المعروض قبل الإرسال إلى المزود المختار، أو أجزاء كتاب إلى بوابة فهرسة مهيأة. " +
+                "التنزيل والحذف بيدك: صدّر نسخة احتياطية من شاشة النسخ، واحذف المشاريع والكتب من شاشاتها.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        val fingerprint = remember { container.neuralEngine.installedFingerprint() }
+        Text(
+            if (fingerprint != null) {
+                "بصمة النموذج العصبي المثبّت SHA-256: $fingerprint"
+            } else {
+                "لا نموذج عصبي مثبّت ببصمة مسجلة."
+            },
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -346,4 +410,138 @@ private tailrec fun Context.findActivity(): Activity? = when (this) {
     is Activity -> this
     is ContextWrapper -> baseContext.findActivity()
     else -> null
+}
+
+/**
+ * قفل تطبيق PIN اختياري: تفعيل/تغيير/إيقاف يتطلب الرقم الحالي عند
+ * الإيقاف. قفل واجهة محلي بتجزئة مملحة، وليس تشفير قاعدة بيانات.
+ */
+@Composable
+private fun AppLockSection(container: AppContainer) {
+    val scope = rememberCoroutineScope()
+    var enabled by remember { mutableStateOf<Boolean?>(null) }
+    var currentPin by remember { mutableStateOf("") }
+    var newPin by remember { mutableStateOf("") }
+    var confirmPin by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(Unit) {
+        enabled = withContext(Dispatchers.IO) {
+            runCatching { container.appLock.isEnabled() }.getOrDefault(false)
+        }
+    }
+
+    SectionCard("قفل التطبيق برقم PIN", icon = Icons.Outlined.Lock) {
+        Text(
+            "قفل محلي اختياري يمنع فتح التطبيق والمحادثات قبل إدخال رقم PIN من ٤ إلى ٨ أرقام عند كل إقلاع. " +
+                "يُحفظ مشتق مملّح فقط ولا يُرسل الرقم إلى أي جهة. حد صادق: قفل واجهة، وليس تشفيرًا لقاعدة البيانات.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Text(
+            when (enabled) {
+                null -> "جارٍ قراءة حالة القفل…"
+                true -> "القفل مفعّل حاليًا."
+                false -> "القفل غير مفعّل."
+            },
+            style = MaterialTheme.typography.titleSmall
+        )
+        if (enabled == true) {
+            OutlinedTextField(
+                value = currentPin,
+                onValueChange = { currentPin = it.filter { ch -> ch.isDigit() }.take(8) },
+                label = { Text("رقم PIN الحالي") },
+                visualTransformation = PasswordVisualTransformation(),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+        OutlinedTextField(
+            value = newPin,
+            onValueChange = { newPin = it.filter { ch -> ch.isDigit() }.take(8) },
+            label = { Text(if (enabled == true) "رقم PIN جديد (للتغيير)" else "رقم PIN جديد") },
+            visualTransformation = PasswordVisualTransformation(),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+            modifier = Modifier.fillMaxWidth()
+        )
+        OutlinedTextField(
+            value = confirmPin,
+            onValueChange = { confirmPin = it.filter { ch -> ch.isDigit() }.take(8) },
+            label = { Text("تأكيد رقم PIN") },
+            visualTransformation = PasswordVisualTransformation(),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+            modifier = Modifier.fillMaxWidth()
+        )
+        OutlinedButton(
+            enabled = !busy && enabled != null && newPin.length in 4..8 && newPin == confirmPin &&
+                (enabled == false || currentPin.length in 4..8),
+            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+            onClick = {
+                busy = true
+                message = null
+                val current = currentPin.toCharArray()
+                val next = newPin.toCharArray()
+                scope.launch {
+                    try {
+                        val ok = withContext(Dispatchers.IO) {
+                            if (enabled == true && !container.appLock.verify(current.copyOf())) {
+                                false
+                            } else {
+                                container.appLock.setPin(next.copyOf()).isSuccess
+                            }
+                        }
+                        if (ok) {
+                            enabled = true
+                            currentPin = ""
+                            newPin = ""
+                            confirmPin = ""
+                            message = "حُفظ قفل PIN محليًا وسيُطلب عند الإقلاع التالي."
+                        } else {
+                            message = "تعذّر حفظ القفل؛ تحقق من رقم PIN الحالي وتطابق الرقم الجديد."
+                        }
+                    } finally {
+                        current.fill('\u0000')
+                        next.fill('\u0000')
+                        busy = false
+                    }
+                }
+            }
+        ) { Text(if (enabled == true) "تغيير رقم PIN" else "تفعيل قفل PIN") }
+        if (enabled == true) {
+            OutlinedButton(
+                enabled = !busy && currentPin.length in 4..8,
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                onClick = {
+                    busy = true
+                    message = null
+                    val current = currentPin.toCharArray()
+                    scope.launch {
+                        try {
+                            val ok = withContext(Dispatchers.IO) {
+                                container.appLock.disable(current.copyOf())
+                            }
+                            if (ok) {
+                                enabled = false
+                                currentPin = ""
+                                message = "أُوقف قفل PIN."
+                            } else {
+                                message = "رقم PIN الحالي غير صحيح؛ لم يُوقف القفل."
+                            }
+                        } finally {
+                            current.fill('\u0000')
+                            busy = false
+                        }
+                    }
+                }
+            ) { Text("إيقاف قفل PIN") }
+        }
+        message?.let {
+            Text(
+                it,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
 }

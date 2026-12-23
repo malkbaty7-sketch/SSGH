@@ -15,18 +15,22 @@ if (!LOCAL_HOSTS.has(HOST) && process.env.GATEWAY_ALLOW_PUBLIC_BIND !== '1') {
 }
 if (!OPENAI_API_KEY || !OPENAI_MODEL) throw new Error('Configure OPENAI_API_KEY and OPENAI_MODEL');
 const authenticate = createAccess(GATEWAY_ACCOUNTS, GATEWAY_TOKEN);
+// مجمع اتصالات واحد لكل خدمات قاعدة البيانات (مرحلة 6).
+const pool = DATABASE_URL ? (await import('./db.mjs')).createPool(DATABASE_URL) : null;
 const takeQuota = DATABASE_URL
-  ? (await import('./shared-quota.mjs')).createSharedQuota(DATABASE_URL)
+  ? (await import('./shared-quota.mjs')).createSharedQuota(DATABASE_URL, { pool })
   : consume;
 const jobs = DATABASE_URL && process.env.ENABLE_JOBS === '1'
-  ? (await import('./jobs.mjs')).createJobs(DATABASE_URL) : null;
+  ? (await import('./jobs.mjs')).createJobs(DATABASE_URL, { pool }) : null;
 const usageModule = DATABASE_URL && process.env.ENABLE_USAGE === '1' ? await import('./usage.mjs') : null;
-const usage = usageModule?.createUsage(DATABASE_URL);
+const usage = usageModule?.createUsage(DATABASE_URL, { pool });
 const storyModule = DATABASE_URL && process.env.ENABLE_STORY_INDEX === '1' ? await import('./story.mjs') : null;
-const story = storyModule?.createStory(DATABASE_URL, OPENAI_API_KEY);
+const story = storyModule?.createStory(DATABASE_URL, OPENAI_API_KEY, { pool });
 const billingModule = process.env.ENABLE_BILLING === '1' ? await import('./billing.mjs') : null;
 if (billingModule && !DATABASE_URL) throw new Error('Billing requires DATABASE_URL');
-const billing = billingModule?.createBilling(DATABASE_URL, process.env.STRIPE_SECRET_KEY, process.env.STRIPE_CUSTOMERS);
+const billing = billingModule?.createBilling(
+  DATABASE_URL, process.env.STRIPE_SECRET_KEY, process.env.STRIPE_CUSTOMERS, { pool }
+);
 const webSearch = process.env.ENABLE_WEB_SEARCH === '1' ? createWebSearch(process.env.BRAVE_SEARCH_API_KEY) : null;
 
 // فحوص الجاهزية لا تُفصح عن قيم الإعدادات؛ تُرجع أسماء الفحوص وحالاتها فقط.

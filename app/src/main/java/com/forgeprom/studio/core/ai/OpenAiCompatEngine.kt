@@ -338,8 +338,10 @@ class OpenAiCompatEngine(
                 val path = base.newBuilder().addPathSegment("story").addPathSegment(book)
                 val request = Request.Builder().header("Authorization", "Bearer $key")
                 when (action) {
-                    "chapters", "search" -> request.url(path.addPathSegment(action).build())
-                        .post(requireNotNull(body).toString().toRequestBody(jsonMedia))
+                    "chapters", "search", "begin", "commit", "abort" ->
+                        request.url(path.addPathSegment(action).build())
+                            .post((body ?: JSONObject()).toString().toRequestBody(jsonMedia))
+                    "status" -> request.url(path.addPathSegment(action).build()).get()
                     "delete" -> request.url(path.build()).delete()
                     else -> error("Unknown story action")
                 }

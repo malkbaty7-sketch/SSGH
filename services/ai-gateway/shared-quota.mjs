@@ -1,5 +1,4 @@
-import { Pool } from 'pg';
-import { assertSafeDatabaseUrl } from './db-url.mjs';
+import { createPool } from './db.mjs';
 
 // PostgreSQL time is shared across gateway processes. The row lock makes
 // checking and consuming a slot a single atomic operation.
@@ -13,10 +12,8 @@ WHERE gateway_quota.window_id < excluded.window_id
    OR (gateway_quota.window_id = excluded.window_id AND gateway_quota.used < $2)
 RETURNING used`;
 
-export function createSharedQuota(connectionString) {
-  assertSafeDatabaseUrl(connectionString);
-  const pool = new Pool({ connectionString, max: 5, connectionTimeoutMillis: 2000, query_timeout: 3000, statement_timeout: 3000 });
-  pool.on('error', () => console.error('Shared quota database connection failed'));
+export function createSharedQuota(connectionString, { pool } = {}) {
+  pool ??= createPool(connectionString);
   const take = account => takeSlot(pool, account);
   // فحص جاهزية خفيف: لا يكشف بيانات، ويتحقق فقط من إمكانية الوصول للقاعدة.
   take.ready = async () => {

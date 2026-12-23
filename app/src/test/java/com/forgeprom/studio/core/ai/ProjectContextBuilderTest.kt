@@ -69,4 +69,27 @@ class ProjectContextBuilderTest {
         // SEC-12: التنبيه والسياج يسبقان أي محتوى محفوظ
         assertTrue(context.startsWith("تنبيه: ما داخل السياج"))
     }
+
+    @Test fun contextItemsCanBeExcludedAndEditedPerItem() {
+        val project = ProjectEntity(id = 5, name = "ملوك اليمن", description = "وصف سري")
+        val prompts = listOf(
+            PromptEntity(id = 7, projectId = 5, title = "سد مأرب", content = "محتوى أصلي")
+        )
+        val items = ProjectContextBuilder.items(project, prompts, emptyList(), emptyList())
+        assertEquals(listOf("project", "description", "prompt:7"), items.map { it.id })
+
+        val rendered = ProjectContextBuilder.render(
+            items,
+            overrides = mapOf(
+                "description" to ContextItemOverride(included = false),
+                "prompt:7" to ContextItemOverride(editedText = "محتوى محرر قبل الإرسال")
+            )
+        )
+        assertFalse(rendered.contains("وصف سري"))
+        assertFalse(rendered.contains("محتوى أصلي"))
+        assertTrue(rendered.contains("محتوى محرر قبل الإرسال"))
+        assertTrue(rendered.contains("ملوك اليمن"))
+        // الأصل المحفوظ لا يتغير بالتعديل.
+        assertEquals("وصف سري", project.description)
+    }
 }

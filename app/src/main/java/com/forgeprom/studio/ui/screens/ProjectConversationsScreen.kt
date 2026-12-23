@@ -35,6 +35,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -539,11 +540,46 @@ fun ProjectChatScreen(
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     LocalizedText(
-                        "هذه معاينة محلية فقط؛ لم يُرسل أي طلب. قد يختلف ترتيب الرسائل بحسب المحرك المختار. أغلقها وعدّل وصف المشروع أو ذاكرة المتابعة إذا رغبت.",
+                        "هذه معاينة محلية فقط؛ لم يُرسل أي طلب. يمكنك استبعاد أي عنصر سياق أو تحرير نصه قبل الإرسال التالي؛ الأصل المحفوظ لا يتغير.",
                         style = MaterialTheme.typography.bodySmall
                     )
                     if (state.contextPreviewLoading) CircularProgressIndicator()
-                    else Text(state.contextPreview.ifBlank { "لا توجد معاينة جاهزة." })
+                    else {
+                        state.contextItems.forEach { item ->
+                            val override = state.contextOverrides[item.id]
+                            val included = override?.included ?: item.included
+                            Row(
+                                Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                LocalizedText(
+                                    item.labelAr,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Switch(
+                                    checked = included,
+                                    onCheckedChange = { viewModel.setContextItemIncluded(item.id, it) }
+                                )
+                            }
+                            if (included) {
+                                OutlinedTextField(
+                                    value = override?.editedText ?: item.text,
+                                    onValueChange = { viewModel.editContextItem(item.id, it) },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    maxLines = 6
+                                )
+                            }
+                        }
+                        if (state.contextOverrides.isNotEmpty()) {
+                            OutlinedButton(
+                                onClick = { viewModel.resetContextOverrides() },
+                                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                            ) { LocalizedText("إعادة كل عناصر السياق إلى الأصل") }
+                        }
+                        Text(state.contextPreview.ifBlank { "لا توجد معاينة جاهزة." })
+                    }
                 }
             },
             confirmButton = {

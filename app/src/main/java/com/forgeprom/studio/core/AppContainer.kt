@@ -22,10 +22,12 @@ import com.forgeprom.studio.core.ai.ProviderConnectionStore
 import com.forgeprom.studio.core.ai.ProviderConnector
 import com.forgeprom.studio.core.ai.ProviderMetricsStore
 import com.forgeprom.studio.core.backup.BackupRepository
+import com.forgeprom.studio.core.cinematic.EpisodeBoardRepository
 import com.forgeprom.studio.core.data.ForgepromDatabase
 import com.forgeprom.studio.core.editor.DraftStore
 import com.forgeprom.studio.core.jobs.PendingSceneStore
 import com.forgeprom.studio.core.security.ApiKeyStore
+import com.forgeprom.studio.core.security.AppLockStore
 import com.forgeprom.studio.core.security.LocalAuthStore
 import com.forgeprom.studio.core.story.StoryBibleStore
 import com.forgeprom.studio.core.story.StoryBookRepository
@@ -92,6 +94,8 @@ class AppContainer(context: Context) {
     val auth: LocalAuthStore = LocalAuthStore(context)
     val drafts: DraftStore by lazy { DraftStore(context) }
     val backups: BackupRepository by lazy { BackupRepository(db) }
+    val episodeBoards: EpisodeBoardRepository by lazy { EpisodeBoardRepository(db) }
+    val appLock: AppLockStore by lazy { AppLockStore(context) }
     val pendingScenes: PendingSceneStore by lazy { PendingSceneStore(context) }
     val storyBooks: StoryBookRepository by lazy { StoryBookRepository(db) }
     val neuralEngine: LocalNeuralEngine by lazy { LocalNeuralEngine(context, usageCounters) }

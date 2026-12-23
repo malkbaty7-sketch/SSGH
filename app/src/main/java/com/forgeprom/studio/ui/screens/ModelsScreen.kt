@@ -17,6 +17,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import com.forgeprom.studio.ui.i18n.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -32,6 +33,7 @@ import androidx.compose.ui.unit.dp
 import com.forgeprom.studio.core.AppContainer
 import com.forgeprom.studio.core.ai.EngineStatus
 import com.forgeprom.studio.core.ai.ServiceState
+import com.forgeprom.studio.core.ai.NeuralModelCatalog
 import com.forgeprom.studio.core.ai.ServiceStatusBuilder
 import com.forgeprom.studio.core.settings.AppSettings
 import com.forgeprom.studio.ui.components.PhaseNote
@@ -73,8 +75,18 @@ fun ModelsScreen(container: AppContainer, onOpenProviders: () -> Unit = {}) {
             }
         }
     }
+    var declaredFingerprint by remember { mutableStateOf("") }
     val modelPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) changeModel("ثُبّت النموذج محليًا.") { container.neuralEngine.install(uri) }
+        if (uri != null) {
+            val declared = declaredFingerprint.trim().ifBlank { null }
+            changeModel(
+                if (declared == null) {
+                    "ثُبّت النموذج محليًا دون بصمة معلنة للتحقق؛ سُجلت بصمته الفعلية."
+                } else {
+                    "ثُبّت النموذج محليًا بعد مطابقة بصمة SHA-256 المعلنة."
+                }
+            ) { container.neuralEngine.install(uri, declared) }
+        }
     }
     val neuralReady = statuses.orEmpty().any { it.id == container.neuralEngine.id && it.isReady }
 
@@ -170,8 +182,47 @@ fun ModelsScreen(container: AppContainer, onOpenProviders: () -> Unit = {}) {
 
         SectionCard("النموذج العصبي على الجهاز") {
             Text("استورد حزمة MediaPipe LLM بصيغة .task من مصدر موثوق (حتى 4 جيبيبايت). لا تُرفق حزمة مع التطبيق، ولا يُرسل النص إلى الشبكة عند استخدام النموذج المحلي.")
+            NeuralModelCatalog.entries.forEach { entry ->
+                Text(
+                    "${entry.nameAr}: ${entry.sourceNoteAr}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Text(
+                "لا بصمة معلنة مضمنة في التطبيق لأي حزمة؛ الصق بصمة SHA-256 من مصدر النموذج وسيُرفض أي ملف لا يطابقها قبل التثبيت.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            OutlinedTextField(
+                value = declaredFingerprint,
+                onValueChange = { declaredFingerprint = it.filter { ch -> ch.isLetterOrDigit() }.take(64) },
+                label = { Text("بصمة SHA-256 المعلنة (اختيارية، ٦٤ خانة)") },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true
+            )
+            if (declaredFingerprint.isNotBlank() &&
+                !NeuralModelCatalog.isValidSha256(declaredFingerprint)
+            ) {
+                Text(
+                    "البصمة المدخلة ليست SHA-256 صالحة بعد.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error
+                )
+            }
+            val installedFingerprint = remember(modelRevision) {
+                container.neuralEngine.installedFingerprint()
+            }
+            if (installedFingerprint != null) {
+                Text(
+                    "بصمة الحزمة المثبّتة SHA-256: $installedFingerprint",
+                    style = MaterialTheme.typography.bodySmall
+                )
+            }
             OutlinedButton(
-                enabled = !modelBusy && container.neuralEngine.supportedDevice,
+                enabled = !modelBusy && container.neuralEngine.supportedDevice &&
+                    (declaredFingerprint.isBlank() ||
+                        NeuralModelCatalog.isValidSha256(declaredFingerprint)),
                 modifier = Modifier.heightIn(min = 48.dp),
                 onClick = {
                 modelPicker.launch(arrayOf("*/*"))

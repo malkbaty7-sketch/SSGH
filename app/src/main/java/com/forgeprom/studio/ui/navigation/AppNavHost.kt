@@ -48,7 +48,9 @@ import com.forgeprom.studio.ui.screens.AboutScreen
 import com.forgeprom.studio.ui.screens.AnalysisScreen
 import com.forgeprom.studio.ui.screens.BackupScreen
 import com.forgeprom.studio.ui.screens.CreateScreen
+import com.forgeprom.studio.ui.screens.CinematicPromptScreen
 import com.forgeprom.studio.ui.screens.CinematicStudioScreen
+import com.forgeprom.studio.ui.screens.EpisodeBoardScreen
 import com.forgeprom.studio.ui.screens.DashboardScreen
 import com.forgeprom.studio.ui.screens.EditorScreen
 import com.forgeprom.studio.ui.screens.ImageScreen
@@ -123,6 +125,8 @@ fun AppNavHost(container: AppContainer, onSignOut: () -> Unit = {}) {
         Destinations.STORY_BOOKS -> "مكتبة الكتب"
         Destinations.CINEMATIC_STUDIO -> "استوديو الإنتاج السينمائي"
         Destinations.PROVIDERS -> "مزوّدو الذكاء الاصطناعي"
+        Destinations.CINEMATIC_PROMPT -> "صانع البرومبتات السينمائي"
+        Destinations.EPISODE_BOARD -> "لوحة لقطات الحلقة"
         else -> null
     }
     BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -217,7 +221,9 @@ fun AppNavHost(container: AppContainer, onSignOut: () -> Unit = {}) {
                                 onAbout = { nav.navigate(Destinations.ABOUT) },
                                 onPromptHistory = { nav.navigate(Destinations.PROMPT_LIBRARY) },
                                 onStoryBooks = { nav.navigate(Destinations.STORY_BOOKS) },
-                                onCinematicStudio = { nav.navigate(Destinations.CINEMATIC_STUDIO) }
+                                onCinematicStudio = { nav.navigate(Destinations.CINEMATIC_STUDIO) },
+                                onCinematicPrompt = { nav.navigate(Destinations.CINEMATIC_PROMPT) },
+                                onEpisodeBoard = { nav.navigate(Destinations.EPISODE_BOARD) }
                             )
                         }
                         composable(Destinations.CREATE) {
@@ -262,6 +268,12 @@ fun AppNavHost(container: AppContainer, onSignOut: () -> Unit = {}) {
                         }
                         composable(Destinations.CINEMATIC_STUDIO) {
                             CinematicStudioScreen(container = container, viewModel = cinematicStudioViewModel)
+                        }
+                        composable(Destinations.CINEMATIC_PROMPT) {
+                            CinematicPromptScreen(container = container)
+                        }
+                        composable(Destinations.EPISODE_BOARD) {
+                            EpisodeBoardScreen(container = container)
                         }
                         composable(Destinations.PROJECT_DETAIL) { entry ->
                             val id = entry.arguments?.getString("id")?.toLongOrNull() ?: 0L

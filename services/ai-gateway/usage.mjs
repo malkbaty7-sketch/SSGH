@@ -1,5 +1,4 @@
-import { Pool } from 'pg';
-import { assertSafeDatabaseUrl } from './db-url.mjs';
+import { createPool } from './db.mjs';
 
 export function tokenCounts(response) {
   const usage = response?.usage;
@@ -7,10 +6,8 @@ export function tokenCounts(response) {
   return values.every(value => Number.isSafeInteger(value) && value >= 0) ? values : null;
 }
 
-export function createUsage(connectionString) {
-  assertSafeDatabaseUrl(connectionString);
-  const db = new Pool({ connectionString, max: 3, connectionTimeoutMillis: 2000, statement_timeout: 3000 });
-  db.on('error', () => console.error('Usage database connection failed'));
+export function createUsage(connectionString, { pool } = {}) {
+  const db = pool ?? createPool(connectionString);
   return {
     async record(account, model, response) {
       const counts = tokenCounts(response);
